@@ -73,12 +73,10 @@ fun LocalAudioApp(
     val saveableStateHolder = rememberSaveableStateHolder()
     val latestScreen by rememberUpdatedState(state.screen)
 
-    LaunchedEffect(state.screen, pagerState) {
+    LaunchedEffect(state.screen) {
         if (!isSecondarySettings) {
             val targetPage = mainPageFor(state.screen)
-            if (pagerState.currentPage != targetPage) {
-                pagerState.animateScrollToPage(targetPage)
-            }
+            pagerState.scrollToPage(targetPage)
         }
     }
     LaunchedEffect(pagerState) {
@@ -288,7 +286,7 @@ fun LocalAudioApp(
                 }
             }
 
-            val pagerScreen = if (isSecondarySettings) state.screen else screenForMainPage(pagerState.currentPage)
+            val pagerScreen = if (isSecondarySettings) state.screen else screenForMainPage(pagerState.settledPage)
             if (!isSecondarySettings) {
                 BottomNavigation(pagerScreen) { onEvent(AppEvent.SelectScreen(it)) }
             }
