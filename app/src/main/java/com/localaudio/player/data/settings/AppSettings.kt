@@ -16,6 +16,7 @@ const val FADE_DURATION_STEP_MS = 100L
 
 val DEFAULT_TIMER_DURATIONS_MS = listOf(
     30 * 60_000L,
+    45 * 60_000L,
     60 * 60_000L,
     2 * 60 * 60_000L,
 )
