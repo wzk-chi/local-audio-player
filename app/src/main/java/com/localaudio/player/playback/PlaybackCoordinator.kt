@@ -36,6 +36,7 @@ class PlaybackCoordinator(
     private var desiredPlaying = false
     private var savedPositionMs = 0L
     private var pendingSeekMs: Long? = null
+    private var autoSkipMarkingAudioKey: String? = null
     private var currentGeneration = 0L
     private var handledTerminalGeneration = -1L
     private var consecutiveLoadFailures = 0
@@ -133,6 +134,7 @@ class PlaybackCoordinator(
             is PlaybackCommand.JumpToItem -> jumpToItem(command.index)
             PlaybackCommand.Play -> play()
             PlaybackCommand.Pause -> pause()
+            is PlaybackCommand.SetAutoSkipMarking -> setAutoSkipMarking(command.audioKey)
             PlaybackCommand.Next -> next()
             PlaybackCommand.Previous -> previous()
             is PlaybackCommand.SeekTo -> seekTo(command.positionMs)
@@ -228,6 +230,9 @@ class PlaybackCoordinator(
             return
         }
         if (!currentPlayer.isPlaying()) {
+            if (handledTerminalGeneration == currentGeneration) {
+                handledTerminalGeneration = -1L
+            }
             restartFadeIn(startImmediately = true)
         }
         if (skipCurrentSegmentIfNeeded()) {
@@ -306,6 +311,10 @@ class PlaybackCoordinator(
         settingsRepository.updateRepeatMode(repeatMode)
         settingsRepository.updateShuffleEnabled(shuffleEnabled)
         publishState()
+    }
+
+    private fun setAutoSkipMarking(audioKey: String?) {
+        autoSkipMarkingAudioKey = audioKey
     }
 
     private fun startTimer(
@@ -470,6 +479,10 @@ class PlaybackCoordinator(
             publishState()
             return
         }
+        if (!failed && autoSkipMarkingAudioKey == queue.getOrNull(currentIndex)?.key) {
+            pauseAtTrackEnd()
+            return
+        }
         if (failed) consecutiveLoadFailures++
         if (player?.isPrepared == true) savedPositionMs = player?.positionMs() ?: savedPositionMs
         player?.release()
@@ -553,6 +566,28 @@ class PlaybackCoordinator(
                 timerState = timerState.copy(expireAt = 0L, waitingForTrackEnd = true)
             }
         }
+    }
+
+    private fun pauseAtTrackEnd() {
+        val currentPlayer = player
+        val duration = currentPlayer?.durationMs()?.coerceAtLeast(0L) ?: 0L
+        val position = currentPlayer?.positionMs()?.coerceAtLeast(0L) ?: savedPositionMs
+        val endPosition = duration.takeIf { it > 0L } ?: maxOf(position, savedPositionMs)
+
+        desiredPlaying = false
+        if (timerState.waitingForTrackEnd) {
+            timerState = sleepTimer.stop()
+        }
+        savedPositionMs = endPosition
+        if (currentPlayer?.isPrepared == true) {
+            pendingSeekMs = endPosition.takeIf { it > 0L }
+            pendingSeekMs?.let(currentPlayer::seekTo)
+            currentPlayer.pause()
+        } else {
+            pendingSeekMs = null
+        }
+        persistPlayback()
+        publishState()
     }
 
     private fun checkAutoSkip() {

@@ -136,8 +136,10 @@ class AppViewModel(
                 .map { it.currentItem?.key }
                 .distinctUntilChanged()
                 .collect { currentKey ->
-                    if (activeAutoSkipMark.value?.audioKey != currentKey) {
-                        activeAutoSkipMark.value = null
+                    if (activeAutoSkipMark.value?.audioKey != null &&
+                        activeAutoSkipMark.value?.audioKey != currentKey
+                    ) {
+                        clearAutoSkipMark()
                     }
                 }
         }
@@ -185,7 +187,7 @@ class AppViewModel(
             AppEvent.OpenRecycleBin -> navigateTo(AppScreen.RECYCLE_BIN)
             AppEvent.StartAutoSkipMark -> startAutoSkipMark()
             AppEvent.FinishAutoSkipMark -> finishAutoSkipMark()
-            AppEvent.CancelAutoSkipMark -> activeAutoSkipMark.value = null
+            AppEvent.CancelAutoSkipMark -> clearAutoSkipMark()
             AppEvent.OpenAutoSkipSettings -> navigateTo(AppScreen.AUTO_SKIP_SETTINGS)
             is AppEvent.DeleteAutoSkipSegment -> autoSkipRepository.delete(event.id)
             is AppEvent.EditAutoSkipSegment -> editAutoSkipSegment(event.id)
@@ -235,7 +237,7 @@ class AppViewModel(
 
     private fun navigateTo(screen: AppScreen) {
         if (navigation.value.screen == AppScreen.PLAYER && screen != AppScreen.PLAYER) {
-            activeAutoSkipMark.value = null
+            clearAutoSkipMark()
         }
         navigation.update { it.copy(screen = screen) }
     }
@@ -246,7 +248,7 @@ class AppViewModel(
             else -> AppScreen.SETTINGS
         }
         if (navigation.value.screen == AppScreen.PLAYER) {
-            activeAutoSkipMark.value = null
+            clearAutoSkipMark()
         }
         navigation.update {
             it.copy(
@@ -395,6 +397,7 @@ class AppViewModel(
             audioKey = item.key,
             startMs = playback.positionMs.coerceAtLeast(0L),
         )
+        playbackConnection.dispatch(PlaybackCommand.SetAutoSkipMarking(item.key))
     }
 
     private fun finishAutoSkipMark() {
@@ -402,7 +405,7 @@ class AppViewModel(
         val playback = playbackConnection.state.value
         val item = playback.currentItem
         if (item == null || item.key != active.audioKey) {
-            activeAutoSkipMark.value = null
+            clearAutoSkipMark()
             return
         }
         val endMs = playback.positionMs.coerceAtLeast(0L)
@@ -411,7 +414,7 @@ class AppViewModel(
             showMessage(it)
             return
         }
-        activeAutoSkipMark.value = null
+        clearAutoSkipMark()
         navigation.update {
             it.copy(
                 dialog = AppDialog.AutoSkipEditor(
@@ -423,6 +426,11 @@ class AppViewModel(
                 ),
             )
         }
+    }
+
+    private fun clearAutoSkipMark() {
+        activeAutoSkipMark.value = null
+        playbackConnection.dispatch(PlaybackCommand.SetAutoSkipMarking(null))
     }
 
     private fun editAutoSkipSegment(id: String) {

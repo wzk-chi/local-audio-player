@@ -14,6 +14,7 @@ sealed interface PlaybackCommand {
     data class JumpToItem(val index: Int) : PlaybackCommand
     data object Play : PlaybackCommand
     data object Pause : PlaybackCommand
+    data class SetAutoSkipMarking(val audioKey: String?) : PlaybackCommand
     data object Next : PlaybackCommand
     data object Previous : PlaybackCommand
     data class SeekTo(val positionMs: Long) : PlaybackCommand
