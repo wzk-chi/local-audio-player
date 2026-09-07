@@ -8,11 +8,17 @@ import android.media.MediaFormat
 import android.net.Uri
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sqrt
+import kotlin.math.tan
 
 /**
- * Decodes one audio source to PCM and computes a lightweight integrated loudness estimate.
+ * Decodes one audio source to PCM and computes BS.1770-style integrated loudness and a
+ * conservative true-peak estimate.
  * The work is deliberately performed by LoudnessRepository's low-priority serial worker.
  */
 class LoudnessAnalyzer(private val context: Context) {
@@ -143,12 +149,16 @@ class LoudnessAnalyzer(private val context: Context) {
         private var sampleRate = DEFAULT_SAMPLE_RATE
         private var channelCount = DEFAULT_CHANNEL_COUNT
         private var encoding = AudioFormat.ENCODING_PCM_16BIT
-        private var previousInput = FloatArray(channelCount)
-        private var previousOutput = FloatArray(channelCount)
-        private var blockEnergy = 0.0
-        private var blockFrames = 0L
-        private var totalEnergy = 0.0
-        private var totalFrames = 0L
+        private var weightingFilters = Array(channelCount) { KWeightingFilter(sampleRate) }
+        private var previousSamples = FloatArray(channelCount)
+        private var hasPreviousSample = BooleanArray(channelCount)
+        private var windowEnergies = DoubleArray(blockSizeFrames().toInt())
+        private var windowStartIndex = 0
+        private var windowFrameCount = 0
+        private var windowEnergy = 0.0
+        private var framesSinceWindow = 0
+        private var hasRecordedWindow = false
+        private val blockEnergies = ArrayList<Double>()
         private var observedFrames = 0L
         private var peak = 0f
 
@@ -166,12 +176,13 @@ class LoudnessAnalyzer(private val context: Context) {
                 newChannelCount == channelCount &&
                 newEncoding == encoding
             ) return
-            flushBlock()
             sampleRate = newSampleRate.coerceAtLeast(1)
             channelCount = newChannelCount
             encoding = newEncoding
-            previousInput = FloatArray(channelCount)
-            previousOutput = FloatArray(channelCount)
+            weightingFilters = Array(channelCount) { KWeightingFilter(sampleRate) }
+            previousSamples = FloatArray(channelCount)
+            hasPreviousSample = BooleanArray(channelCount)
+            resetWindow()
         }
 
         fun consume(buffer: ByteBuffer, format: MediaFormat) {
@@ -183,21 +194,26 @@ class LoudnessAnalyzer(private val context: Context) {
                 var frameEnergy = 0.0
                 repeat(channelCount) { channel ->
                     val sample = readSample(buffer, encoding)
-                    peak = max(peak, kotlin.math.abs(sample))
-                    val weighted = highPass(sample, channel)
+                    updatePeak(sample, channel)
+                    val weighted = weightingFilters[channel].process(sample.toDouble())
                     frameEnergy += weighted.toDouble() * weighted.toDouble()
                 }
-                blockEnergy += frameEnergy / channelCount
-                blockFrames++
+                addFrameEnergy(frameEnergy)
                 observedFrames++
-                if (blockFrames >= blockSizeFrames()) flushBlock()
             }
         }
 
         fun finish(): Measurement? {
-            flushBlock()
             if (observedFrames == 0L) return null
-            val meanSquare = if (totalFrames == 0L) 0.0 else totalEnergy / totalFrames
+            finishPendingWindow()
+            val absoluteGatedBlocks = blockEnergies.filter { it > ABSOLUTE_GATE_POWER }
+            if (absoluteGatedBlocks.isEmpty()) {
+                return Measurement(integratedLufs = SILENCE_LUFS, peak = peak.coerceIn(0f, 1f))
+            }
+            val absoluteGatedMeanSquare = absoluteGatedBlocks.average()
+            val relativeGatePower = absoluteGatedMeanSquare * RELATIVE_GATE_RATIO
+            val gatedBlocks = absoluteGatedBlocks.filter { it > relativeGatePower }
+            val meanSquare = gatedBlocks.ifEmpty { absoluteGatedBlocks }.average()
             val lufs = if (meanSquare <= 0.0) {
                 SILENCE_LUFS
             } else {
@@ -206,25 +222,69 @@ class LoudnessAnalyzer(private val context: Context) {
             return Measurement(integratedLufs = lufs, peak = peak.coerceIn(0f, 1f))
         }
 
-        private fun highPass(sample: Float, channel: Int): Float {
-            val filtered = sample - previousInput[channel] + HIGH_PASS_COEFFICIENT * previousOutput[channel]
-            previousInput[channel] = sample
-            previousOutput[channel] = filtered
-            return filtered
+        private fun updatePeak(sample: Float, channel: Int) {
+            peak = max(peak, abs(sample))
+            if (hasPreviousSample[channel]) {
+                val previous = previousSamples[channel]
+                val difference = sample - previous
+                repeat(TRUE_PEAK_OVERSAMPLE_FACTOR - 1) { step ->
+                    val interpolated = previous + difference * (step + 1) / TRUE_PEAK_OVERSAMPLE_FACTOR
+                    peak = max(peak, abs(interpolated))
+                }
+            } else {
+                hasPreviousSample[channel] = true
+            }
+            previousSamples[channel] = sample
         }
 
-        private fun flushBlock() {
-            if (blockFrames == 0L) return
-            val meanSquare = blockEnergy / blockFrames
-            if (meanSquare > ABSOLUTE_GATE_POWER) {
-                totalEnergy += blockEnergy
-                totalFrames += blockFrames
+        private fun addFrameEnergy(frameEnergy: Double) {
+            if (windowFrameCount < windowEnergies.size) {
+                val index = (windowStartIndex + windowFrameCount) % windowEnergies.size
+                windowEnergies[index] = frameEnergy
+                windowFrameCount++
+                windowEnergy += frameEnergy
+            } else {
+                windowEnergy -= windowEnergies[windowStartIndex]
+                windowEnergies[windowStartIndex] = frameEnergy
+                windowEnergy += frameEnergy
+                windowStartIndex = (windowStartIndex + 1) % windowEnergies.size
             }
-            blockEnergy = 0.0
-            blockFrames = 0L
+
+            if (windowFrameCount == windowEnergies.size) {
+                if (!hasRecordedWindow) {
+                    recordWindow()
+                    hasRecordedWindow = true
+                } else {
+                    framesSinceWindow++
+                    if (framesSinceWindow >= hopSizeFrames()) recordWindow()
+                }
+            }
+        }
+
+        private fun recordWindow() {
+            blockEnergies += windowEnergy / windowEnergies.size
+            framesSinceWindow = 0
+        }
+
+        private fun finishPendingWindow() {
+            if (windowFrameCount == 0 ||
+                (windowFrameCount == windowEnergies.size && hasRecordedWindow)
+            ) return
+            blockEnergies += windowEnergy / windowFrameCount
+        }
+
+        private fun resetWindow() {
+            windowEnergies = DoubleArray(blockSizeFrames().toInt())
+            windowStartIndex = 0
+            windowFrameCount = 0
+            windowEnergy = 0.0
+            framesSinceWindow = 0
+            hasRecordedWindow = false
         }
 
         private fun blockSizeFrames(): Long = max(1L, sampleRate * BLOCK_DURATION_MS / 1_000L)
+
+        private fun hopSizeFrames(): Int = max(1L, sampleRate * BLOCK_HOP_MS / 1_000L).toInt()
 
         private fun bytesPerSample(encoding: Int): Int = when (encoding) {
             AudioFormat.ENCODING_PCM_8BIT -> 1
@@ -251,13 +311,86 @@ class LoudnessAnalyzer(private val context: Context) {
         private fun MediaFormat.integerOrDefault(key: String, default: Int): Int =
             if (containsKey(key)) getInteger(key) else default
 
+        private class KWeightingFilter(sampleRate: Int) {
+            private val highShelf = Biquad.highShelf(sampleRate)
+            private val highPass = Biquad.highPass(sampleRate)
+
+            fun process(sample: Double): Double = highPass.process(highShelf.process(sample))
+        }
+
+        private class Biquad(
+            private val b0: Double,
+            private val b1: Double,
+            private val b2: Double,
+            private val a1: Double,
+            private val a2: Double,
+        ) {
+            private var input1 = 0.0
+            private var input2 = 0.0
+            private var output1 = 0.0
+            private var output2 = 0.0
+
+            fun process(input: Double): Double {
+                val output = b0 * input +
+                    b1 * input1 +
+                    b2 * input2 -
+                    a1 * output1 -
+                    a2 * output2
+                input2 = input1
+                input1 = input
+                output2 = output1
+                output1 = output
+                return output
+            }
+
+            companion object {
+                fun highShelf(sampleRate: Int): Biquad {
+                    val rate = sampleRate.toDouble().coerceAtLeast(MIN_SAMPLE_RATE.toDouble())
+                    val frequency = minOf(HIGH_SHELF_FREQUENCY_HZ, rate * 0.45)
+                    val k = tan(PI * frequency / rate)
+                    val highGain = 10.0.pow(HIGH_SHELF_GAIN_DB / 20.0)
+                    val bandGain = sqrt(highGain)
+                    val a0 = 1.0 + k / HIGH_SHELF_Q + k * k
+                    return Biquad(
+                        b0 = (highGain + bandGain * k / HIGH_SHELF_Q + k * k) / a0,
+                        b1 = 2.0 * (k * k - highGain) / a0,
+                        b2 = (highGain - bandGain * k / HIGH_SHELF_Q + k * k) / a0,
+                        a1 = 2.0 * (k * k - 1.0) / a0,
+                        a2 = (1.0 - k / HIGH_SHELF_Q + k * k) / a0,
+                    )
+                }
+
+                fun highPass(sampleRate: Int): Biquad {
+                    val rate = sampleRate.toDouble().coerceAtLeast(MIN_SAMPLE_RATE.toDouble())
+                    val frequency = minOf(RLB_HIGH_PASS_FREQUENCY_HZ, rate * 0.45)
+                    val k = tan(PI * frequency / rate)
+                    val a0 = 1.0 + k / RLB_HIGH_PASS_Q + k * k
+                    return Biquad(
+                        b0 = 1.0 / a0,
+                        b1 = -2.0 / a0,
+                        b2 = 1.0 / a0,
+                        a1 = 2.0 * (k * k - 1.0) / a0,
+                        a2 = (1.0 - k / RLB_HIGH_PASS_Q + k * k) / a0,
+                    )
+                }
+            }
+        }
+
         private companion object {
             const val DEFAULT_SAMPLE_RATE = 44_100
             const val DEFAULT_CHANNEL_COUNT = 2
             const val MAX_CHANNELS = 8
             const val BLOCK_DURATION_MS = 400L
-            const val HIGH_PASS_COEFFICIENT = 0.995f
-            const val ABSOLUTE_GATE_POWER = 8.5e-8
+            const val BLOCK_HOP_MS = 100L
+            const val MIN_SAMPLE_RATE = 4_000
+            const val HIGH_SHELF_FREQUENCY_HZ = 1_681.974450955533
+            const val HIGH_SHELF_GAIN_DB = 3.999843853973347
+            const val HIGH_SHELF_Q = 0.7071752369554196
+            const val RLB_HIGH_PASS_FREQUENCY_HZ = 38.13547087602444
+            const val RLB_HIGH_PASS_Q = 0.5003270373253953
+            const val ABSOLUTE_GATE_POWER = 1.1724653e-7
+            const val RELATIVE_GATE_RATIO = 0.1
+            const val TRUE_PEAK_OVERSAMPLE_FACTOR = 4
             const val SILENCE_LUFS = -70f
             // AudioFormat.ENCODING_PCM_24BIT_PACKED (introduced in API 31) is 21.
             // Keep the literal here so the analyzer remains safe on the min SDK.
