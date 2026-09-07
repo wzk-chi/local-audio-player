@@ -96,15 +96,18 @@ fun LocalAudioApp(
     }
 
     Surface(
-        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+        modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(1f)) {
-                if (isSecondarySettings) {
-                    saveableStateHolder.SaveableStateProvider(state.screen.name) {
-                    when (state.screen) {
+        Box(
+            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (isSecondarySettings) {
+                        saveableStateHolder.SaveableStateProvider(state.screen.name) {
+                        when (state.screen) {
                         AppScreen.HOME_SEARCH -> HomeSearchScreen(
                             audioItems = state.library.items,
                             onBack = { onEvent(AppEvent.Back) },
@@ -151,16 +154,16 @@ fun LocalAudioApp(
                             },
                         )
                         else -> error("Unexpected secondary screen: ${state.screen}")
-                    }
-                    }
-                } else {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) { page ->
-                        val pageScreen = screenForMainPage(page)
-                        saveableStateHolder.SaveableStateProvider(pageScreen.name) {
-                        when (pageScreen) {
+                        }
+                        }
+                    } else {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { page ->
+                            val pageScreen = screenForMainPage(page)
+                            saveableStateHolder.SaveableStateProvider(pageScreen.name) {
+                            when (pageScreen) {
                             AppScreen.HOME -> Column(modifier = Modifier.fillMaxSize()) {
                                 HomeScreen(
                                     modifier = Modifier.weight(1f),
@@ -295,19 +298,20 @@ fun LocalAudioApp(
                             AppScreen.HOME_SEARCH -> {
                                 error("Secondary screen is outside the main pager")
                             }
-                        }
+                            }
+                            }
                         }
                     }
                 }
+
+                val pagerScreen = if (isSecondarySettings) state.screen else screenForMainPage(pagerState.settledPage)
+                if (!isSecondarySettings) {
+                    BottomNavigation(pagerScreen) { onEvent(AppEvent.SelectScreen(it)) }
+                }
             }
 
-            val pagerScreen = if (isSecondarySettings) state.screen else screenForMainPage(pagerState.settledPage)
-            if (!isSecondarySettings) {
-                BottomNavigation(pagerScreen) { onEvent(AppEvent.SelectScreen(it)) }
-            }
+            AppDialogs(state = state, playback = playback, onEvent = onEvent)
         }
-
-        AppDialogs(state = state, playback = playback, onEvent = onEvent)
     }
 }
 

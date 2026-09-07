@@ -2,13 +2,15 @@ package com.localaudio.player
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowInsetsController
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.Lifecycle
@@ -38,6 +40,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setShowWhenLocked(viewModel.settings.value.showWhenLocked)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -71,51 +74,22 @@ class MainActivity : ComponentActivity() {
         setContent {
             LocalAudioRoute(
                 viewModel = viewModel,
-                onDarkThemeChanged = ::applyWindowColors,
+                onDarkThemeChanged = ::applyWindowAppearance,
             )
         }
         viewModel.onEvent(AppEvent.EnsureNotificationPermission)
     }
 
-    @Suppress("DEPRECATION")
-    private fun applyWindowColors(dark: Boolean) {
-        val barColor = if (dark) {
-            android.graphics.Color.rgb(20, 18, 24)
+    private fun applyWindowAppearance(dark: Boolean) {
+        val systemBarStyle = if (dark) {
+            SystemBarStyle.dark(Color.TRANSPARENT)
         } else {
-            android.graphics.Color.rgb(255, 251, 255)
+            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         }
-        window.setBackgroundDrawable(
-            android.graphics.drawable.ColorDrawable(
-                barColor,
-            ),
+        enableEdgeToEdge(
+            statusBarStyle = systemBarStyle,
+            navigationBarStyle = systemBarStyle,
         )
-        if (Build.VERSION.SDK_INT < 35) {
-            window.statusBarColor = barColor
-            window.navigationBarColor = barColor
-        } else {
-            window.statusBarColor = android.graphics.Color.TRANSPARENT
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        }
-        if (Build.VERSION.SDK_INT >= 29) {
-            window.isStatusBarContrastEnforced = false
-            window.isNavigationBarContrastEnforced = false
-        }
-        if (Build.VERSION.SDK_INT >= 30) {
-            val lightBars = if (dark) 0 else {
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            }
-            window.decorView.windowInsetsController?.setSystemBarsAppearance(
-                lightBars,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            )
-        } else {
-            window.decorView.systemUiVisibility = if (dark) 0 else {
-                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-                    android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-            }
-        }
     }
 
     private fun requestNotificationPermission() {
