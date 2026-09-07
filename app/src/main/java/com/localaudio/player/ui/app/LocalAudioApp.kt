@@ -159,6 +159,7 @@ fun LocalAudioApp(
                                     modifier = Modifier.weight(1f),
                                     location = state.homeLocation,
                                     rows = state.homeRows,
+                                    audioItems = state.library.items,
                                     playingKey = playback.currentItem?.key,
                                     headerMode = state.settings.homeHeaderMode,
                                     listBottomAligned = state.settings.homeListBottomAligned,
@@ -167,6 +168,7 @@ fun LocalAudioApp(
                                     onLocateCurrent = { onEvent(AppEvent.LocateCurrent) },
                                     onDirectoryClick = { onEvent(AppEvent.OpenDirectory(it)) },
                                     onAudioClick = { onEvent(AppEvent.PlayAudio(it)) },
+                                    onSearchAudioClick = { onEvent(AppEvent.PlayAndLocateAudio(it)) },
                                     onRename = { row ->
                                         onEvent(
                                             AppEvent.ShowDialog(

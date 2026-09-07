@@ -95,6 +95,7 @@ sealed interface AppEvent {
     data object LocateCurrent : AppEvent
     data class OpenDirectory(val location: FolderLocation) : AppEvent
     data class PlayAudio(val item: AudioItem) : AppEvent
+    data class PlayAndLocateAudio(val item: AudioItem) : AppEvent
     data class RenameHomeItem(val target: HomeActionTarget, val name: String) : AppEvent
     data class DeleteHomeItem(val target: HomeActionTarget, val deleteSource: Boolean) : AppEvent
     data class RestoreRecycle(val keys: Set<String>) : AppEvent

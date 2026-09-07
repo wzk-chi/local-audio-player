@@ -180,6 +180,7 @@ class AppViewModel(
             AppEvent.LocateCurrent -> locateCurrent()
             is AppEvent.OpenDirectory -> updateHomeLocation(event.location)
             is AppEvent.PlayAudio -> playAudio(event.item)
+            is AppEvent.PlayAndLocateAudio -> playAndLocateAudio(event.item)
             is AppEvent.RenameHomeItem -> renameHomeItem(event.target, event.name)
             is AppEvent.DeleteHomeItem -> deleteHomeItem(event.target, event.deleteSource)
             is AppEvent.RestoreRecycle -> restoreRecycle(event.keys)
@@ -265,15 +266,7 @@ class AppViewModel(
 
     private fun locateCurrent() {
         playbackConnection.state.value.currentItem?.let { item ->
-            val name = item.relativePath.substringAfterLast('/').ifEmpty { item.folderName }
-            updateHomeLocation(
-                FolderLocation(
-                    folderUri = item.folderUri,
-                    rootName = item.folderName,
-                    relativePath = item.relativePath,
-                    name = name,
-                ),
-            )
+            updateHomeLocation(homeLocationFor(item))
             navigation.update { it.copy(locateRequest = it.locateRequest + 1) }
         }
     }
@@ -285,6 +278,18 @@ class AppViewModel(
             )
         }
     }
+
+    private fun playAndLocateAudio(item: AudioItem) {
+        updateHomeLocation(homeLocationFor(item))
+        playAudio(item)
+    }
+
+    private fun homeLocationFor(item: AudioItem): FolderLocation = FolderLocation(
+        folderUri = item.folderUri,
+        rootName = item.folderName,
+        relativePath = item.relativePath,
+        name = item.relativePath.substringAfterLast('/').ifEmpty { item.folderName },
+    )
 
     private fun renameHomeItem(target: HomeActionTarget, name: String) {
         navigation.update { it.copy(dialog = null) }

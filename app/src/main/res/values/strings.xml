@@ -7,6 +7,9 @@
     <string name="home_title">首页</string>
     <string name="home_back">返回上一层</string>
     <string name="home_locate_current">定位当前播放</string>
+    <string name="home_search_hint">搜索歌曲标题</string>
+    <string name="home_search_clear">清除搜索</string>
+    <string name="home_search_empty">没有找到匹配的歌曲标题</string>
     <string name="home_folder">文件夹</string>
     <string name="home_empty_folder">此文件夹为空</string>
     <string name="home_empty_library">还没有音乐文件夹</string>
