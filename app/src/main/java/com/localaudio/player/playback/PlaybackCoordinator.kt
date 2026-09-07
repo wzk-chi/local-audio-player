@@ -635,6 +635,7 @@ class PlaybackCoordinator(
     private fun restartFadeIn(startImmediately: Boolean) {
         val settings = settingsRepository.state.value
         if (!settings.fadeEnabled) {
+            player?.finishFadeIn()
             fadeInComplete = true
             fadeInStartedAtMs = null
             fadeTickActive = false
@@ -644,6 +645,7 @@ class PlaybackCoordinator(
         fadeInComplete = false
         fadeInStartedAtMs = if (startImmediately) SystemClock.uptimeMillis() else null
         fadeTickActive = startImmediately
+        player?.prepareFadeIn(fadeDurationMs(settings.fadeDurationMs), startImmediately)
         setOutputVolume(player, 0f)
         if (startImmediately) rescheduleFadeTick()
     }
@@ -653,6 +655,7 @@ class PlaybackCoordinator(
         if (!currentPlayer.isPrepared) return false
         val settings = settingsRepository.state.value
         if (!settings.fadeEnabled) {
+            currentPlayer.finishFadeIn()
             setOutputVolume(currentPlayer, 1f)
             fadeInComplete = true
             fadeInStartedAtMs = null
@@ -754,7 +757,7 @@ class PlaybackCoordinator(
         }
         val equalizer = settingsRepository.state.value.equalizer
         if (appliedVolumePlayer === currentPlayer &&
-            appliedVolume == normalized &&
+            (appliedVolume == normalized || currentPlayer.isFadeInControlled) &&
             appliedGainDb == loudnessCurrentGainDb &&
             appliedEqualizer == equalizer
         ) return

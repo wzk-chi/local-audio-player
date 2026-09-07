@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.VolumeShaper
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
@@ -47,6 +48,7 @@ class PlatformPlayer(
         }
         .build()
     private var mediaPlayer: MediaPlayer? = null
+    private var fadeVolumeShaper: VolumeShaper? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessEnhancerUnavailable = false
     private var dynamicsProcessing: AudioEffect? = null
@@ -60,6 +62,9 @@ class PlatformPlayer(
 
     val isPrepared: Boolean
         get() = mediaPlayer != null && preparedGeneration == currentGeneration
+
+    val isFadeInControlled: Boolean
+        get() = fadeVolumeShaper != null
 
     fun load(uri: Uri): Long {
         release()
@@ -105,7 +110,33 @@ class PlatformPlayer(
         if (!isPrepared) return false
         if (audioManager.requestAudioFocus(audioFocusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
         mediaPlayer?.start()
+        fadeVolumeShaper?.let { shaper ->
+            runCatching { shaper.apply(VolumeShaper.Operation.PLAY) }
+                .onFailure { closeFadeVolumeShaper() }
+        }
         return true
+    }
+
+    fun prepareFadeIn(durationMs: Long, startImmediately: Boolean) {
+        if (!isPrepared) return
+        closeFadeVolumeShaper()
+        val configuration = runCatching {
+            VolumeShaper.Configuration.Builder()
+                .setCurve(floatArrayOf(0f, 1f), floatArrayOf(0f, 1f))
+                .setDuration(durationMs.coerceAtLeast(1L))
+                .build()
+        }.getOrNull() ?: return
+        val shaper = runCatching { mediaPlayer?.createVolumeShaper(configuration) }.getOrNull()
+            ?: return
+        fadeVolumeShaper = shaper
+        if (startImmediately && isPlaying()) {
+            runCatching { shaper.apply(VolumeShaper.Operation.PLAY) }
+                .onFailure { closeFadeVolumeShaper() }
+        }
+    }
+
+    fun finishFadeIn() {
+        closeFadeVolumeShaper()
     }
 
     fun setGainAndVolume(
@@ -122,7 +153,8 @@ class PlatformPlayer(
             appliedEqualizerSettings = equalizer
         }
         val mediaGainDb = normalizedGain.coerceAtMost(0f) + equalizerHeadroomDb
-        val mediaVolume = (normalizedVolume * 10f.pow(mediaGainDb / 20f)).coerceIn(0f, 1f)
+        val baseVolume = if (fadeVolumeShaper != null) 1f else normalizedVolume
+        val mediaVolume = (baseVolume * 10f.pow(mediaGainDb / 20f)).coerceIn(0f, 1f)
         ensureLoudnessEnhancer()?.let { enhancer ->
             runCatching {
                 enhancer.setTargetGain((enhancerGainDb * 1_000f).roundToInt())
@@ -153,6 +185,7 @@ class PlatformPlayer(
 
     fun release() {
         abandonAudioFocus()
+        closeFadeVolumeShaper()
         loudnessEnhancer?.let { enhancer -> runCatching { enhancer.release() } }
         loudnessEnhancer = null
         loudnessEnhancerUnavailable = false
@@ -330,8 +363,13 @@ class PlatformPlayer(
         legacyEqualizer = null
     }
 
+    private fun closeFadeVolumeShaper() {
+        fadeVolumeShaper?.let { shaper -> runCatching { shaper.close() } }
+        fadeVolumeShaper = null
+    }
+
     private companion object {
-        const val MIN_GAIN_DB = -12f
-        const val MAX_GAIN_DB = 6f
+        const val MIN_GAIN_DB = -2f
+        const val MAX_GAIN_DB = 2f
     }
 }
