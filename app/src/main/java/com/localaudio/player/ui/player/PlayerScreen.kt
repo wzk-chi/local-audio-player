@@ -109,6 +109,7 @@ fun PlayerScreen(
                 .height(56.dp),
             horizontalPadding = 8.dp,
         )
+        DebugLoudnessPanel(info = state.loudnessDebug)
         Spacer(modifier = Modifier.height(10.dp))
         PlaybackProgressSection(
             state = state,

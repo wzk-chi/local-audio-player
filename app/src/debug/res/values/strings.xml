@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debug_loudness_title">Debug · 音量均衡</string>
+    <string name="debug_loudness_disabled">音量均衡：关闭</string>
+    <string name="debug_loudness_ready">响度分析：已完成</string>
+    <string name="debug_loudness_analyzing">响度分析：进行中</string>
+    <string name="debug_loudness_unavailable">响度分析：暂无结果</string>
+    <string name="debug_loudness_measurement">测量 %1$s LUFS · 峰值 %2$s dBTP</string>
+    <string name="debug_loudness_gain">目标增益 %1$s · 当前应用 %2$s · 分析版本 v%3$d</string>
+    <string name="debug_loudness_unknown">未知</string>
+</resources>

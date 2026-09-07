@@ -17,6 +17,7 @@ import com.localaudio.player.data.skip.DirectorySkipRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.log10
 
 class PlaybackCoordinator(
     private val settingsRepository: SettingsRepository,
@@ -947,6 +948,25 @@ class PlaybackCoordinator(
             activeTimerDurationMs = timerState.durationMs,
             timerRemainingMs = sleepTimer.remainingMs(timerState),
             timerWaitingForEnd = timerState.waitingForTrackEnd,
+            loudnessDebug = loudnessDebugState(queue.getOrNull(currentIndex)),
+        )
+    }
+
+    private fun loudnessDebugState(item: AudioItem?): LoudnessDebugState? {
+        val hash = item?.contentHash?.takeIf { it.isNotBlank() } ?: return null
+        val settings = settingsRepository.state.value
+        val result = loudnessRepository.resultFor(hash)
+        val peakDb = result?.peak
+            ?.takeIf { it > 0f && it.isFinite() }
+            ?.let { 20f * log10(it) }
+        return LoudnessDebugState(
+            enabled = settings.loudnessEnabled,
+            analysisPending = loudnessRepository.isAnalysisPending(hash),
+            measuredLufs = result?.integratedLufs,
+            peakDb = peakDb,
+            targetGainDb = if (settings.loudnessEnabled) result?.gainDb() ?: 0f else 0f,
+            appliedGainDb = loudnessCurrentGainDb,
+            analysisVersion = result?.analysisVersion,
         )
     }
 
