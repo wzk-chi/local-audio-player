@@ -31,12 +31,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -53,7 +51,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
@@ -86,16 +83,16 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     location: FolderLocation?,
     rows: List<HomeRow>,
-    audioItems: List<AudioItem>,
     playingKey: String?,
     headerMode: HomeHeaderMode,
     listBottomAligned: Boolean,
     locateRequest: Int,
+    locateKey: String?,
     onBack: () -> Unit,
     onLocateCurrent: () -> Unit,
+    onOpenSearch: () -> Unit,
     onDirectoryClick: (FolderLocation) -> Unit,
     onAudioClick: (AudioItem) -> Unit,
-    onSearchAudioClick: (AudioItem) -> Unit,
     onRename: (HomeRow) -> Unit,
     onDelete: (HomeRow) -> Unit,
     onAddFolder: () -> Unit,
@@ -103,32 +100,6 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     var headerVisible by remember { mutableStateOf(headerMode != HomeHeaderMode.HIDDEN) }
     var previousIndex by remember { mutableIntStateOf(0) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var pendingSearchLocateKey by remember { mutableStateOf<String?>(null) }
-
-    val normalizedSearchQuery = searchQuery.trim()
-    val isSearching = normalizedSearchQuery.isNotEmpty()
-    val searchResults = remember(audioItems, normalizedSearchQuery) {
-        if (normalizedSearchQuery.isEmpty()) {
-            emptyList()
-        } else {
-            audioItems.filter { item ->
-                item.title.contains(normalizedSearchQuery, ignoreCase = true)
-            }
-        }
-    }
-    val visibleRows = remember(rows, searchResults, isSearching) {
-        if (isSearching) searchResults.map { item -> HomeRow.Audio(item) } else rows
-    }
-    val visibleAudioClick: (AudioItem) -> Unit = if (isSearching) {
-        { item ->
-            searchQuery = ""
-            pendingSearchLocateKey = item.key
-            onSearchAudioClick(item)
-        }
-    } else {
-        onAudioClick
-    }
 
     LaunchedEffect(headerMode) {
         headerVisible = headerMode != HomeHeaderMode.HIDDEN
@@ -141,36 +112,20 @@ fun HomeScreen(
         }
     }
 
-    val playingRowIndex = remember(rows, playingKey) {
+    val locateRowIndex = remember(rows, locateKey, playingKey) {
+        val targetKey = locateKey ?: playingKey
         rows.indexOfFirst { row ->
-            row is HomeRow.Audio && row.item.key == playingKey
+            row is HomeRow.Audio && row.item.key == targetKey
         }
     }
-    val latestPlayingRowIndex = rememberUpdatedState(playingRowIndex)
+    val latestLocateRowIndex = rememberUpdatedState(locateRowIndex)
     LaunchedEffect(locateRequest) {
         if (locateRequest == 0) {
             return@LaunchedEffect
         }
-        searchQuery = ""
-        val targetIndex = snapshotFlow { latestPlayingRowIndex.value }
+        val targetIndex = snapshotFlow { latestLocateRowIndex.value }
             .first { it >= 0 }
         listState.animateScrollToItem(targetIndex)
-    }
-    LaunchedEffect(isSearching) {
-        if (isSearching) {
-            listState.scrollToItem(0)
-        }
-    }
-    LaunchedEffect(pendingSearchLocateKey, visibleRows) {
-        val targetKey = pendingSearchLocateKey ?: return@LaunchedEffect
-        val targetIndex = visibleRows.indexOfFirst { row ->
-            row is HomeRow.Audio && row.item.key == targetKey
-        }
-        if (targetIndex < 0) {
-            return@LaunchedEffect
-        }
-        listState.animateScrollToItem(targetIndex)
-        pendingSearchLocateKey = null
     }
 
     Column(
@@ -184,18 +139,11 @@ fun HomeScreen(
                 onLocateCurrent = {
                     onLocateCurrent()
                 },
+                onOpenSearch = onOpenSearch,
             )
         }
-        HomeSearchField(
-            query = searchQuery,
-            onQueryChange = { searchQuery = it },
-        )
-        if (visibleRows.isEmpty()) {
-            if (isSearching) {
-                EmptySearchHome()
-            } else {
-                EmptyHome(inDirectory = location != null, onAddFolder = onAddFolder)
-            }
+        if (rows.isEmpty()) {
+            EmptyHome(inDirectory = location != null, onAddFolder = onAddFolder)
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
@@ -207,7 +155,7 @@ fun HomeScreen(
                         alignment = if (listBottomAligned) Alignment.Bottom else Alignment.Top,
                     ),
                 ) {
-                    items(visibleRows, key = { rowKey(it) }) { row ->
+                    items(rows, key = { rowKey(it) }) { row ->
                         when (row) {
                             is HomeRow.Directory -> HomeRowWithActions(
                                 row = row,
@@ -224,9 +172,8 @@ fun HomeScreen(
                                 AudioRow(
                                     item = row.item,
                                     playingKey = playingKey,
-                                    onClick = visibleAudioClick,
+                                    onClick = onAudioClick,
                                     onLongClick = onLongClick,
-                                    showLocation = isSearching,
                                 )
                             }
                         }
@@ -384,6 +331,7 @@ private fun HomeHeader(
     playingKey: String?,
     onBack: () -> Unit,
     onLocateCurrent: () -> Unit,
+    onOpenSearch: () -> Unit,
 ) {
     TopAppBar(
         title = {
@@ -401,40 +349,14 @@ private fun HomeHeader(
             }
         },
         actions = {
+            IconButton(onClick = onOpenSearch) {
+                Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.home_open_search))
+            }
             IconButton(
                 onClick = onLocateCurrent,
                 enabled = playingKey != null,
             ) {
                 Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.home_locate_current))
-            }
-        },
-    )
-}
-
-@Composable
-private fun HomeSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        singleLine = true,
-        placeholder = { Text(stringResource(R.string.home_search_hint)) },
-        leadingIcon = {
-            Icon(Icons.Filled.Search, contentDescription = null)
-        },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(
-                        Icons.Filled.Clear,
-                        contentDescription = stringResource(R.string.home_search_clear),
-                    )
-                }
             }
         },
     )
@@ -473,7 +395,6 @@ private fun AudioRow(
     playingKey: String?,
     onClick: (AudioItem) -> Unit,
     onLongClick: () -> Unit,
-    showLocation: Boolean = false,
 ) {
     val active = item.key == playingKey
     val titleColor = if (active) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
@@ -496,18 +417,6 @@ private fun AudioRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        },
-        supportingContent = if (showLocation) {
-            {
-                Text(
-                    text = displayAudioLocation(item),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        } else {
-            null
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -532,19 +441,6 @@ private fun AudioRow(
 }
 
 @Composable
-private fun EmptySearchHome() {
-    Box(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.home_search_empty),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
 private fun EmptyHome(inDirectory: Boolean, onAddFolder: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -556,9 +452,6 @@ private fun EmptyHome(inDirectory: Boolean, onAddFolder: () -> Unit) {
         }
     }
 }
-
-private fun displayAudioLocation(item: AudioItem): String =
-    if (item.relativePath.isBlank()) item.folderName else "${item.folderName}/${item.relativePath}"
 
 private fun rowKey(row: HomeRow): String = when (row) {
     is HomeRow.Directory -> "directory:${row.location.folderUri}:${row.location.relativePath}"

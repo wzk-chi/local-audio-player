@@ -84,7 +84,7 @@ class AppViewModel(
     }
 
     private val visibleNavigation = navigation
-        .map { VisibleNavigation(it.screen, it.dialog, it.locateRequest) }
+        .map { VisibleNavigation(it.screen, it.dialog, it.locateRequest, it.locateKey) }
         .distinctUntilChanged()
 
     private val baseContentState = combine(
@@ -101,6 +101,7 @@ class AppViewModel(
                 homeLocation = home.location,
                 homeRows = home.rows,
                 locateRequest = currentNavigation.locateRequest,
+                locateKey = currentNavigation.locateKey,
                 library = home.library,
                 settings = settings,
                 autoSkipSegments = autoSkipSegments,
@@ -178,6 +179,7 @@ class AppViewModel(
             is AppEvent.OpenEqualizer -> openEqualizer(event.returnScreen)
             AppEvent.Back -> goBack()
             AppEvent.LocateCurrent -> locateCurrent()
+            AppEvent.OpenHomeSearch -> navigateTo(AppScreen.HOME_SEARCH)
             is AppEvent.OpenDirectory -> updateHomeLocation(event.location)
             is AppEvent.PlayAudio -> playAudio(event.item)
             is AppEvent.PlayAndLocateAudio -> playAndLocateAudio(event.item)
@@ -227,6 +229,7 @@ class AppViewModel(
 
     private fun goBack() {
         when (navigation.value.screen) {
+            AppScreen.HOME_SEARCH -> navigateTo(AppScreen.HOME)
             AppScreen.LIBRARY_SETTINGS -> navigateTo(AppScreen.SETTINGS)
             AppScreen.AUTO_SKIP_SETTINGS -> navigateTo(AppScreen.SETTINGS)
             AppScreen.RECYCLE_BIN -> navigateTo(AppScreen.SETTINGS)
@@ -267,7 +270,12 @@ class AppViewModel(
     private fun locateCurrent() {
         playbackConnection.state.value.currentItem?.let { item ->
             updateHomeLocation(homeLocationFor(item))
-            navigation.update { it.copy(locateRequest = it.locateRequest + 1) }
+            navigation.update {
+                it.copy(
+                    locateKey = item.key,
+                    locateRequest = it.locateRequest + 1,
+                )
+            }
         }
     }
 
@@ -282,6 +290,13 @@ class AppViewModel(
     private fun playAndLocateAudio(item: AudioItem) {
         updateHomeLocation(homeLocationFor(item))
         playAudio(item)
+        navigation.update {
+            it.copy(
+                screen = AppScreen.HOME,
+                locateKey = item.key,
+                locateRequest = it.locateRequest + 1,
+            )
+        }
     }
 
     private fun homeLocationFor(item: AudioItem): FolderLocation = FolderLocation(
@@ -591,6 +606,7 @@ class AppViewModel(
         val dialog: AppDialog? = null,
         val homeLocation: FolderLocation? = null,
         val locateRequest: Int = 0,
+        val locateKey: String? = null,
         val equalizerReturnScreen: AppScreen = AppScreen.SETTINGS,
     )
 
@@ -598,6 +614,7 @@ class AppViewModel(
         val screen: AppScreen,
         val dialog: AppDialog?,
         val locateRequest: Int,
+        val locateKey: String?,
     )
 
     private data class HomeContent(

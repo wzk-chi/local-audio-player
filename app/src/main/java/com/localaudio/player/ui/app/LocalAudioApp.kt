@@ -38,6 +38,7 @@ import com.localaudio.player.playback.PlaybackCommand
 import com.localaudio.player.playback.PlaybackState
 import com.localaudio.player.ui.dialog.AppDialogs
 import com.localaudio.player.ui.home.HomeScreen
+import com.localaudio.player.ui.home.HomeSearchScreen
 import com.localaudio.player.ui.player.PlaybackBar
 import com.localaudio.player.ui.player.PlaybackProgressSlider
 import com.localaudio.player.ui.player.PlayerScreen
@@ -62,7 +63,8 @@ fun LocalAudioApp(
     val togglePlayback = {
         dispatchPlayback(if (playback.isPlaying) PlaybackCommand.Pause else PlaybackCommand.Play)
     }
-    val isSecondarySettings = state.screen == AppScreen.LIBRARY_SETTINGS ||
+    val isSecondarySettings = state.screen == AppScreen.HOME_SEARCH ||
+        state.screen == AppScreen.LIBRARY_SETTINGS ||
         state.screen == AppScreen.AUTO_SKIP_SETTINGS ||
         state.screen == AppScreen.RECYCLE_BIN ||
         state.screen == AppScreen.EQUALIZER_SETTINGS
@@ -103,6 +105,11 @@ fun LocalAudioApp(
                 if (isSecondarySettings) {
                     saveableStateHolder.SaveableStateProvider(state.screen.name) {
                     when (state.screen) {
+                        AppScreen.HOME_SEARCH -> HomeSearchScreen(
+                            audioItems = state.library.items,
+                            onBack = { onEvent(AppEvent.Back) },
+                            onAudioClick = { onEvent(AppEvent.PlayAndLocateAudio(it)) },
+                        )
                         AppScreen.LIBRARY_SETTINGS -> LibrarySettingsScreen(
                             folders = state.library.folders,
                             scanStates = state.library.scanStates,
@@ -159,16 +166,16 @@ fun LocalAudioApp(
                                     modifier = Modifier.weight(1f),
                                     location = state.homeLocation,
                                     rows = state.homeRows,
-                                    audioItems = state.library.items,
                                     playingKey = playback.currentItem?.key,
                                     headerMode = state.settings.homeHeaderMode,
                                     listBottomAligned = state.settings.homeListBottomAligned,
                                     locateRequest = state.locateRequest,
+                                    locateKey = state.locateKey,
                                     onBack = { onEvent(AppEvent.Back) },
                                     onLocateCurrent = { onEvent(AppEvent.LocateCurrent) },
+                                    onOpenSearch = { onEvent(AppEvent.OpenHomeSearch) },
                                     onDirectoryClick = { onEvent(AppEvent.OpenDirectory(it)) },
                                     onAudioClick = { onEvent(AppEvent.PlayAudio(it)) },
-                                    onSearchAudioClick = { onEvent(AppEvent.PlayAndLocateAudio(it)) },
                                     onRename = { row ->
                                         onEvent(
                                             AppEvent.ShowDialog(
@@ -284,8 +291,9 @@ fun LocalAudioApp(
                             AppScreen.LIBRARY_SETTINGS,
                             AppScreen.AUTO_SKIP_SETTINGS,
                             AppScreen.RECYCLE_BIN,
-                            AppScreen.EQUALIZER_SETTINGS -> {
-                                error("Secondary settings is outside the main pager")
+                            AppScreen.EQUALIZER_SETTINGS,
+                            AppScreen.HOME_SEARCH -> {
+                                error("Secondary screen is outside the main pager")
                             }
                         }
                         }
@@ -355,6 +363,7 @@ private fun BottomNavigation(screen: AppScreen, onScreenSelected: (AppScreen) ->
 
 private fun mainPageFor(screen: AppScreen): Int = when (screen) {
     AppScreen.HOME -> 0
+    AppScreen.HOME_SEARCH -> 0
     AppScreen.PLAYER -> 1
     AppScreen.SETTINGS,
     AppScreen.LIBRARY_SETTINGS,

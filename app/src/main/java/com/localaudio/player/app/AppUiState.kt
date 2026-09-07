@@ -15,6 +15,7 @@ import com.localaudio.player.playback.PlaybackCommand
 
 enum class AppScreen {
     HOME,
+    HOME_SEARCH,
     PLAYER,
     SETTINGS,
     LIBRARY_SETTINGS,
@@ -55,6 +56,7 @@ data class AppUiState(
     val homeLocation: FolderLocation? = null,
     val homeRows: List<HomeRow> = emptyList(),
     val locateRequest: Int = 0,
+    val locateKey: String? = null,
     val library: LibraryState = LibraryState(),
     val settings: AppSettings = AppSettings(),
     val autoSkipSegments: List<AutoSkipSegment> = emptyList(),
@@ -93,6 +95,7 @@ sealed interface AppEvent {
     data class OpenEqualizer(val returnScreen: AppScreen) : AppEvent
     data object Back : AppEvent
     data object LocateCurrent : AppEvent
+    data object OpenHomeSearch : AppEvent
     data class OpenDirectory(val location: FolderLocation) : AppEvent
     data class PlayAudio(val item: AudioItem) : AppEvent
     data class PlayAndLocateAudio(val item: AudioItem) : AppEvent
