@@ -73,6 +73,7 @@ import com.localaudio.player.data.model.FolderLocation
 import com.localaudio.player.data.settings.HomeHeaderMode
 import com.localaudio.player.ui.util.formatTime
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @Composable
@@ -113,11 +114,14 @@ fun HomeScreen(
             row is HomeRow.Audio && row.item.key == playingKey
         }
     }
-    LaunchedEffect(locateRequest, playingKey, playingRowIndex, listBottomAligned) {
-        if (locateRequest == 0 || playingKey == null || playingRowIndex < 0) {
+    val latestPlayingRowIndex = rememberUpdatedState(playingRowIndex)
+    LaunchedEffect(locateRequest) {
+        if (locateRequest == 0) {
             return@LaunchedEffect
         }
-        listState.animateScrollToItem(playingRowIndex)
+        val targetIndex = snapshotFlow { latestPlayingRowIndex.value }
+            .first { it >= 0 }
+        listState.animateScrollToItem(targetIndex)
     }
 
     Column(
