@@ -3,8 +3,8 @@ package com.localaudio.player.data.loudness
 import kotlin.math.log10
 
 const val LOUDNESS_TARGET_LUFS = -14f
-const val MIN_LOUDNESS_GAIN_DB = -12f
-const val MAX_LOUDNESS_GAIN_DB = 6f
+const val MIN_LOUDNESS_GAIN_DB = -2f
+const val MAX_LOUDNESS_GAIN_DB = 2f
 const val LOUDNESS_PEAK_CEILING_DB = -1f
 const val LOUDNESS_ANALYSIS_VERSION = 2
 const val LOUDNESS_SMOOTH_DURATION_MS = 2_000L
