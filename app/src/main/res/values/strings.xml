@@ -134,6 +134,9 @@
     <string name="settings_auto_skip_count">%1$d 个时间段</string>
     <string name="auto_skip_title">自动跳过管理</string>
     <string name="auto_skip_back">返回设置</string>
+    <string name="auto_skip_search_hint">搜索歌曲标题</string>
+    <string name="auto_skip_search_clear">清除搜索</string>
+    <string name="auto_skip_search_empty">没有找到匹配的歌曲标题</string>
     <string name="auto_skip_empty">还没有自动跳过标记，可在播放页记录时间段</string>
     <string name="auto_skip_edit">编辑标记</string>
     <string name="auto_skip_delete">删除标记</string>
