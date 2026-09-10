@@ -80,6 +80,11 @@ class MainActivity : ComponentActivity() {
         viewModel.onEvent(AppEvent.EnsureNotificationPermission)
     }
 
+    override fun onStop() {
+        viewModel.onAppBackground()
+        super.onStop()
+    }
+
     private fun applyWindowAppearance(dark: Boolean) {
         val systemBarStyle = if (dark) {
             SystemBarStyle.dark(Color.TRANSPARENT)

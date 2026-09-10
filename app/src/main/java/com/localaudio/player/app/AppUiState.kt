@@ -83,6 +83,8 @@ sealed interface SettingChange {
     data class SetFadeEnabled(val value: Boolean) : SettingChange
     data class SetFadeDuration(val valueMs: Long) : SettingChange
     data class SetLoudnessEnabled(val value: Boolean) : SettingChange
+    data class SetMemoryPlaybackEnabled(val value: Boolean) : SettingChange
+    data class SetMemoryExpirationDays(val value: Long) : SettingChange
     data class SetEqualizerEnabled(val value: Boolean) : SettingChange
     data class SetEqualizerPreset(val value: EqualizerPreset) : SettingChange
     data class SetEqualizerBandGain(val index: Int, val valueDb: Int) : SettingChange

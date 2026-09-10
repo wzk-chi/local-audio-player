@@ -65,6 +65,17 @@ class SettingsRepository(context: Context) {
     fun updateLoudnessEnabled(value: Boolean) =
         updateBoolean(KEY_LOUDNESS_ENABLED, value) { it.copy(loudnessEnabled = value) }
 
+    fun updateMemoryPlaybackEnabled(value: Boolean) =
+        updateBoolean(KEY_MEMORY_PLAYBACK_ENABLED, value) { it.copy(memoryPlaybackEnabled = value) }
+
+    fun updateMemoryExpirationDays(value: Long) {
+        if (!_state.value.memoryPlaybackEnabled) return
+        val normalized = normalizeMemoryExpirationDays(value)
+        updateLong(KEY_MEMORY_EXPIRATION_DAYS, normalized) {
+            it.copy(memoryExpirationDays = normalized)
+        }
+    }
+
     fun updateEqualizerEnabled(value: Boolean) = updateState(
         preferences.edit().putBoolean(KEY_EQUALIZER_ENABLED, value),
     ) {
@@ -227,6 +238,13 @@ class SettingsRepository(context: Context) {
                 .coerceIn(MIN_FADE_DURATION_MS, MAX_FADE_DURATION_MS)
                 .let { (it / FADE_DURATION_STEP_MS) * FADE_DURATION_STEP_MS },
             loudnessEnabled = preferences.getBoolean(KEY_LOUDNESS_ENABLED, true),
+            memoryPlaybackEnabled = preferences.getBoolean(KEY_MEMORY_PLAYBACK_ENABLED, false),
+            memoryExpirationDays = normalizeMemoryExpirationDays(
+                preferences.getLong(
+                    KEY_MEMORY_EXPIRATION_DAYS,
+                    DEFAULT_MEMORY_EXPIRATION_DAYS,
+                ),
+            ),
             equalizer = decodeEqualizer(),
             savedHomeLocation = decodeLocation(preferences.getString(KEY_HOME_LOCATION, null)),
         )
@@ -286,11 +304,20 @@ class SettingsRepository(context: Context) {
         const val KEY_FADE_ENABLED = "fade_enabled"
         const val KEY_FADE_DURATION = "fade_duration"
         const val KEY_LOUDNESS_ENABLED = "loudness_enabled"
+        const val KEY_MEMORY_PLAYBACK_ENABLED = "memory_playback_enabled"
+        const val KEY_MEMORY_EXPIRATION_DAYS = "memory_expiration_days"
         const val KEY_EQUALIZER_ENABLED = "equalizer_enabled"
         const val KEY_EQUALIZER_PRESET = "equalizer_preset"
         const val KEY_EQUALIZER_GAINS = "equalizer_gains"
         const val KEY_EQUALIZER_CUSTOM_GAINS = "equalizer_custom_gains"
         const val KEY_HOME_LOCATION = "home_location"
         const val KEY_NOTIFICATION_REQUESTED = "notification_requested"
+
+        private fun normalizeMemoryExpirationDays(value: Long): Long =
+            if (value == INFINITE_MEMORY_EXPIRATION_DAYS) {
+                INFINITE_MEMORY_EXPIRATION_DAYS
+            } else {
+                value.coerceAtLeast(MIN_MEMORY_EXPIRATION_DAYS)
+            }
     }
 }

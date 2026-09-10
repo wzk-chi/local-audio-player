@@ -14,6 +14,12 @@ const val MIN_FADE_DURATION_MS = 100L
 const val MAX_FADE_DURATION_MS = 3_000L
 const val FADE_DURATION_STEP_MS = 100L
 
+const val DEFAULT_MEMORY_EXPIRATION_DAYS = 2L
+const val MIN_MEMORY_EXPIRATION_DAYS = 1L
+const val INFINITE_MEMORY_EXPIRATION_DAYS = 0L
+const val MEMORY_POSITION_THRESHOLD_MS = 5_000L
+const val MILLIS_PER_DAY = 24L * 60L * 60L * 1_000L
+
 val DEFAULT_TIMER_DURATIONS_MS = listOf(
     30 * 60_000L,
     45 * 60_000L,
@@ -37,6 +43,8 @@ data class AppSettings(
     val fadeEnabled: Boolean = true,
     val fadeDurationMs: Long = 1_000L,
     val loudnessEnabled: Boolean = true,
+    val memoryPlaybackEnabled: Boolean = false,
+    val memoryExpirationDays: Long = DEFAULT_MEMORY_EXPIRATION_DAYS,
     val equalizer: EqualizerSettings = EqualizerSettings(),
     val savedHomeLocation: FolderLocation? = null,
 )

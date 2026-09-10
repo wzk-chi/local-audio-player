@@ -61,6 +61,10 @@
     <string name="settings_loudness">音量均衡</string>
     <string name="settings_equalizer">均衡器</string>
     <string name="settings_equalizer_off">关闭</string>
+    <string name="settings_memory_playback">记忆播放位置</string>
+    <string name="settings_memory_expiration">记忆有效期（天）</string>
+    <string name="settings_memory_expiration_hint">输入 0 表示永久有效，最少 1 天</string>
+    <string name="settings_memory_expiration_invalid">请输入 0 或不小于 1 的整数</string>
     <string name="equalizer_title">均衡器</string>
     <string name="equalizer_back">返回</string>
     <string name="equalizer_enabled">启用均衡器</string>

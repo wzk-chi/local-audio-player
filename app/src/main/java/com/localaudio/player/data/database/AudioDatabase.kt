@@ -39,6 +39,14 @@ class AudioDatabase(context: Context) :
         if (oldVersion < VERSION_AUDIO_LOUDNESS) {
             createAudioLoudnessTable(db)
         }
+        if (oldVersion < VERSION_PLAYBACK_MEMORY) {
+            db.execSQL(
+                "ALTER TABLE $TABLE_AUDIO_ITEMS ADD COLUMN $COLUMN_MEMORY_POSITION_MS INTEGER",
+            )
+            db.execSQL(
+                "ALTER TABLE $TABLE_AUDIO_ITEMS ADD COLUMN $COLUMN_LAST_PLAYED_AT_MS INTEGER",
+            )
+        }
     }
 
     private fun createAudioItemsTable(db: SQLiteDatabase) {
@@ -54,6 +62,8 @@ class AudioDatabase(context: Context) :
                 $COLUMN_RELATIVE_PATH TEXT NOT NULL,
                 $COLUMN_SIZE_BYTES INTEGER NOT NULL DEFAULT -1,
                 $COLUMN_LAST_MODIFIED_MS INTEGER NOT NULL DEFAULT -1,
+                $COLUMN_MEMORY_POSITION_MS INTEGER,
+                $COLUMN_LAST_PLAYED_AT_MS INTEGER,
                 $COLUMN_CONTENT_HASH_ALGORITHM TEXT,
                 $COLUMN_CONTENT_HASH TEXT
             )
@@ -159,6 +169,8 @@ class AudioDatabase(context: Context) :
         const val COLUMN_RELATIVE_PATH = "relative_path"
         const val COLUMN_SIZE_BYTES = "size_bytes"
         const val COLUMN_LAST_MODIFIED_MS = "last_modified_ms"
+        const val COLUMN_MEMORY_POSITION_MS = "memory_position_ms"
+        const val COLUMN_LAST_PLAYED_AT_MS = "last_played_at_ms"
         const val COLUMN_CONTENT_HASH_ALGORITHM = "content_hash_algorithm"
         const val COLUMN_CONTENT_HASH = "content_hash"
 
@@ -185,11 +197,12 @@ class AudioDatabase(context: Context) :
         const val COLUMN_ROOT_FOLDER_URI = "root_folder_uri"
 
         private const val DATABASE_NAME = "library.db"
-        private const val DATABASE_VERSION = 8
+        private const val DATABASE_VERSION = 9
         private const val VERSION_AUTO_SKIP_TABLE = 2
         private const val VERSION_RECYCLE_SCOPE = 5
         private const val VERSION_AUDIO_METADATA = 6
         private const val VERSION_AUDIO_FOLDER_INDEX = 7
         private const val VERSION_AUDIO_LOUDNESS = 8
+        private const val VERSION_PLAYBACK_MEMORY = 9
     }
 }

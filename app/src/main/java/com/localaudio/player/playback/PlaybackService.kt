@@ -57,6 +57,7 @@ class PlaybackService : Service() {
             directorySkipRepository = container.directorySkipRepository,
             loudnessRepository = container.loudnessRepository,
             playbackStore = container.playbackStore,
+            playbackMemoryRepository = container.playbackMemoryRepository,
             queueNavigator = QueueNavigator(),
             sleepTimer = SleepTimer(),
             mainHandler = Handler(Looper.getMainLooper()),
@@ -106,6 +107,11 @@ class PlaybackService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder = binder
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        coordinator.persistCurrentPosition()
+        super.onTaskRemoved(rootIntent)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {

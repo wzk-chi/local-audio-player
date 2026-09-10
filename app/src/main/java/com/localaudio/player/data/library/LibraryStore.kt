@@ -64,9 +64,14 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         val db = database.writableDatabase
         db.beginTransaction()
         try {
+            val memories = readPlaybackMemories(db)
             db.delete(AudioDatabase.TABLE_AUDIO_ITEMS, null, null)
             items.distinctBy { it.key }.forEach { item ->
-                db.insertOrThrow(AudioDatabase.TABLE_AUDIO_ITEMS, null, item.toContentValues())
+                db.insertOrThrow(
+                    AudioDatabase.TABLE_AUDIO_ITEMS,
+                    null,
+                    item.toContentValues(memories.forItem(item)),
+                )
             }
             db.setTransactionSuccessful()
         } finally {
@@ -79,6 +84,11 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         val db = database.writableDatabase
         db.beginTransaction()
         try {
+            val memories = readPlaybackMemories(
+                db = db,
+                selection = "${AudioDatabase.COLUMN_FOLDER_URI} = ?",
+                selectionArgs = arrayOf(folderUri),
+            )
             db.delete(
                 AudioDatabase.TABLE_AUDIO_ITEMS,
                 "${AudioDatabase.COLUMN_FOLDER_URI} = ?",
@@ -89,7 +99,11 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
                 .filter { it.folderUri == folderUri }
                 .distinctBy { it.key }
                 .forEach { item ->
-                    db.insertOrThrow(AudioDatabase.TABLE_AUDIO_ITEMS, null, item.toContentValues())
+                    db.insertOrThrow(
+                        AudioDatabase.TABLE_AUDIO_ITEMS,
+                        null,
+                        item.toContentValues(memories.forItem(item)),
+                    )
                 }
             db.setTransactionSuccessful()
         } finally {
@@ -116,7 +130,7 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         )
     }
 
-    private fun AudioItem.toContentValues(): ContentValues = ContentValues().apply {
+    private fun AudioItem.toContentValues(memory: StoredPlaybackMemory? = null): ContentValues = ContentValues().apply {
         put(AudioDatabase.COLUMN_URI, uri.toString())
         put(AudioDatabase.COLUMN_TITLE, title)
         put(AudioDatabase.COLUMN_ARTIST, artist)
@@ -126,10 +140,73 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         put(AudioDatabase.COLUMN_RELATIVE_PATH, relativePath)
         put(AudioDatabase.COLUMN_SIZE_BYTES, sizeBytes)
         put(AudioDatabase.COLUMN_LAST_MODIFIED_MS, lastModifiedMs)
+        memory?.let {
+            put(AudioDatabase.COLUMN_MEMORY_POSITION_MS, it.positionMs)
+            put(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS, it.lastPlayedAtMs)
+        }
         contentHash?.let {
             put(AudioDatabase.COLUMN_CONTENT_HASH_ALGORITHM, CONTENT_HASH_ALGORITHM)
             put(AudioDatabase.COLUMN_CONTENT_HASH, it)
         }
+    }
+
+    private fun readPlaybackMemories(
+        db: android.database.sqlite.SQLiteDatabase,
+        selection: String? = null,
+        selectionArgs: Array<String>? = null,
+    ): StoredPlaybackMemories {
+        val byUri = HashMap<String, StoredPlaybackMemory>()
+        val byHash = HashMap<String, StoredPlaybackMemory>()
+        val duplicateHashes = HashSet<String>()
+        db.query(
+            AudioDatabase.TABLE_AUDIO_ITEMS,
+            arrayOf(
+                AudioDatabase.COLUMN_URI,
+                AudioDatabase.COLUMN_CONTENT_HASH,
+                AudioDatabase.COLUMN_MEMORY_POSITION_MS,
+                AudioDatabase.COLUMN_LAST_PLAYED_AT_MS,
+            ),
+            selection,
+            selectionArgs,
+            null,
+            null,
+            null,
+        ).use { cursor ->
+            val uriIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_URI)
+            val hashIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_CONTENT_HASH)
+            val positionIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_MEMORY_POSITION_MS)
+            val playedAtIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS)
+            while (cursor.moveToNext()) {
+                if (cursor.isNull(positionIndex) || cursor.isNull(playedAtIndex)) continue
+                val memory = StoredPlaybackMemory(
+                    positionMs = cursor.getLong(positionIndex).coerceAtLeast(0L),
+                    lastPlayedAtMs = cursor.getLong(playedAtIndex),
+                )
+                byUri[cursor.getString(uriIndex)] = memory
+                if (!cursor.isNull(hashIndex)) {
+                    val hash = cursor.getString(hashIndex)
+                    if (duplicateHashes.add(hash)) {
+                        byHash[hash] = memory
+                    } else {
+                        byHash.remove(hash)
+                    }
+                }
+            }
+        }
+        return StoredPlaybackMemories(byUri = byUri, uniqueByHash = byHash)
+    }
+
+    private data class StoredPlaybackMemory(
+        val positionMs: Long,
+        val lastPlayedAtMs: Long,
+    )
+
+    private data class StoredPlaybackMemories(
+        val byUri: Map<String, StoredPlaybackMemory>,
+        val uniqueByHash: Map<String, StoredPlaybackMemory>,
+    ) {
+        fun forItem(item: AudioItem): StoredPlaybackMemory? =
+            byUri[item.key] ?: item.contentHash?.let(uniqueByHash::get)
     }
 
     private companion object {

@@ -130,6 +130,10 @@ class AppViewModel(
     val contentState: StateFlow<AppUiState> = contentStateFlow
     val playbackState: StateFlow<PlaybackState> = playbackConnection.state
 
+    fun onAppBackground() {
+        playbackConnection.dispatch(PlaybackCommand.PersistPosition)
+    }
+
     init {
         playbackConnection.connect()
         viewModelScope.launch {
@@ -575,6 +579,8 @@ class AppViewModel(
             is SettingChange.SetFadeEnabled -> settingsRepository.updateFadeEnabled(change.value)
             is SettingChange.SetFadeDuration -> settingsRepository.updateFadeDurationMs(change.valueMs)
             is SettingChange.SetLoudnessEnabled -> settingsRepository.updateLoudnessEnabled(change.value)
+            is SettingChange.SetMemoryPlaybackEnabled -> settingsRepository.updateMemoryPlaybackEnabled(change.value)
+            is SettingChange.SetMemoryExpirationDays -> settingsRepository.updateMemoryExpirationDays(change.value)
             is SettingChange.SetEqualizerEnabled -> settingsRepository.updateEqualizerEnabled(change.value)
             is SettingChange.SetEqualizerPreset -> settingsRepository.updateEqualizerPreset(change.value)
             is SettingChange.SetEqualizerBandGain -> settingsRepository.updateEqualizerBandGain(

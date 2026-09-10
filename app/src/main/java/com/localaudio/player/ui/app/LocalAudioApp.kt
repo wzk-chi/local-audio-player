@@ -261,6 +261,20 @@ fun LocalAudioApp(
                                         onSetLoudnessEnabled = {
                                             onEvent(AppEvent.UpdateSetting(SettingChange.SetLoudnessEnabled(it)))
                                         },
+                                        onSetMemoryPlaybackEnabled = {
+                                            onEvent(
+                                                AppEvent.UpdateSetting(
+                                                    SettingChange.SetMemoryPlaybackEnabled(it),
+                                                ),
+                                            )
+                                        },
+                                        onSetMemoryExpirationDays = {
+                                            onEvent(
+                                                AppEvent.UpdateSetting(
+                                                    SettingChange.SetMemoryExpirationDays(it),
+                                                ),
+                                            )
+                                        },
                                         onOpenEqualizer = {
                                             onEvent(AppEvent.OpenEqualizer(AppScreen.SETTINGS))
                                         },

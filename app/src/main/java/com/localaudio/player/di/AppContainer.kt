@@ -4,6 +4,7 @@ import android.content.Context
 import com.localaudio.player.data.database.AudioDatabase
 import com.localaudio.player.data.library.LibraryStore
 import com.localaudio.player.data.library.LibraryRepository
+import com.localaudio.player.data.library.PlaybackMemoryRepository
 import com.localaudio.player.data.library.RecycleBinRepository
 import com.localaudio.player.data.library.RecycleBinStore
 import com.localaudio.player.data.loudness.LoudnessAnalyzer
@@ -22,6 +23,7 @@ class AppContainer(context: Context) {
     private val context = context.applicationContext
     private val database = AudioDatabase(context)
     val settingsRepository = SettingsRepository(context)
+    val playbackMemoryRepository = PlaybackMemoryRepository(database)
     val autoSkipRepository = AutoSkipRepository(AutoSkipStore(database))
     val directorySkipRepository = DirectorySkipRepository(DirectorySkipStore(context))
     val recycleBinRepository = RecycleBinRepository(RecycleBinStore(database))
@@ -34,6 +36,8 @@ class AppContainer(context: Context) {
         context = context,
         scanner = MediaScanner(context),
         store = libraryStore,
+        settingsRepository = settingsRepository,
+        playbackMemoryRepository = playbackMemoryRepository,
         autoSkipRepository = autoSkipRepository,
         directorySkipRepository = directorySkipRepository,
         recycleBinRepository = recycleBinRepository,

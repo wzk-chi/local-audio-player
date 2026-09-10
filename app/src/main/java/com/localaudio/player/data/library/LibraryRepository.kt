@@ -13,6 +13,7 @@ import com.localaudio.player.data.model.RecycleFolder
 import com.localaudio.player.data.model.ScanState
 import com.localaudio.player.data.scan.MediaScanner
 import com.localaudio.player.data.scan.ScannedDirectory
+import com.localaudio.player.data.settings.SettingsRepository
 import com.localaudio.player.data.skip.AutoSkipRepository
 import com.localaudio.player.data.skip.DirectorySkipRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,8 @@ class LibraryRepository(
     private val context: Context,
     private val scanner: MediaScanner,
     private val store: LibraryStore,
+    private val settingsRepository: SettingsRepository,
+    private val playbackMemoryRepository: PlaybackMemoryRepository,
     private val autoSkipRepository: AutoSkipRepository,
     private val directorySkipRepository: DirectorySkipRepository,
     private val recycleBinRepository: RecycleBinRepository,
@@ -49,6 +52,13 @@ class LibraryRepository(
     init {
         executor.execute {
             recycleBinRepository.awaitLoaded()
+            val settings = settingsRepository.state.value
+            if (settings.memoryPlaybackEnabled) {
+                playbackMemoryRepository.clearExpired(
+                    nowMs = System.currentTimeMillis(),
+                    expirationDays = settings.memoryExpirationDays,
+                )
+            }
             val savedFolders = store.readFolders()
             val cachedItems = recycleBinRepository.filterScannedItems(store.readItems())
             post {

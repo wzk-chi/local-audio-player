@@ -3,6 +3,7 @@ package com.localaudio.player.playback
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.localaudio.player.data.library.PlaybackMemoryRepository
 import com.localaudio.player.data.loudness.LOUDNESS_SMOOTH_DURATION_MS
 import com.localaudio.player.data.loudness.LoudnessRepository
 import com.localaudio.player.data.loudness.gainDb
@@ -11,6 +12,8 @@ import com.localaudio.player.data.settings.FADE_DURATION_STEP_MS
 import com.localaudio.player.data.settings.EqualizerSettings
 import com.localaudio.player.data.settings.MAX_FADE_DURATION_MS
 import com.localaudio.player.data.settings.MIN_FADE_DURATION_MS
+import com.localaudio.player.data.settings.MEMORY_POSITION_THRESHOLD_MS
+import com.localaudio.player.data.settings.MILLIS_PER_DAY
 import com.localaudio.player.data.settings.SettingsRepository
 import com.localaudio.player.data.skip.AutoSkipRepository
 import com.localaudio.player.data.skip.DirectorySkipRepository
@@ -25,6 +28,7 @@ class PlaybackCoordinator(
     private val directorySkipRepository: DirectorySkipRepository,
     private val loudnessRepository: LoudnessRepository,
     private val playbackStore: PlaybackStore,
+    private val playbackMemoryRepository: PlaybackMemoryRepository,
     private val queueNavigator: QueueNavigator,
     private val sleepTimer: SleepTimer,
     private val mainHandler: Handler,
@@ -93,7 +97,11 @@ class PlaybackCoordinator(
         val snapshot = playbackStore.readSnapshot()
         queue = snapshot?.queue ?: emptyList()
         currentIndex = snapshot?.currentIndex ?: -1
-        savedPositionMs = snapshot?.positionMs ?: 0L
+        savedPositionMs = if (settingsRepository.state.value.memoryPlaybackEnabled) {
+            queue.getOrNull(currentIndex)?.let(::memoryPositionFor) ?: 0L
+        } else {
+            0L
+        }
         resetFadeForTrack()
         publishState()
     }
@@ -135,6 +143,7 @@ class PlaybackCoordinator(
             is PlaybackCommand.JumpToItem -> jumpToItem(command.index)
             PlaybackCommand.Play -> play()
             PlaybackCommand.Pause -> pause()
+            PlaybackCommand.PersistPosition -> persistCurrentPositionOnMain()
             is PlaybackCommand.SetAutoSkipMarking -> setAutoSkipMarking(command.audioKey)
             PlaybackCommand.Next -> next()
             PlaybackCommand.Previous -> previous()
@@ -153,6 +162,10 @@ class PlaybackCoordinator(
         runOnMain { onPlayerEventOnMain(event) }
     }
 
+    fun persistCurrentPosition() {
+        runOnMain { persistCurrentPositionOnMain() }
+    }
+
     private fun onPlayerEventOnMain(event: PlayerEvent) {
         if (event.generation != currentGeneration) return
         when (event) {
@@ -166,6 +179,7 @@ class PlaybackCoordinator(
     fun close() {
         mainHandler.removeCallbacks(tick)
         tickScheduled = false
+        persistCurrentMemory()
         persistPlayback()
         player?.release()
         player = null
@@ -200,6 +214,7 @@ class PlaybackCoordinator(
         val start = startMs.coerceAtLeast(0L)
         val end = endMs.coerceAtLeast(0L)
         if (items.isEmpty() || end <= start) return
+        persistCurrentMemory()
         queue = items.toList()
         currentIndex = index.coerceIn(0, queue.lastIndex)
         consecutiveLoadFailures = 0
@@ -253,6 +268,7 @@ class PlaybackCoordinator(
     private fun pause() {
         desiredPlaying = false
         pausePlayer()
+        persistCurrentMemory()
         persistPlayback()
         publishState()
     }
@@ -304,6 +320,7 @@ class PlaybackCoordinator(
         val wasPlaying = currentPlayer?.isPlaying() == true
         currentPlayer?.seekTo(target)
         restartFadeIn(startImmediately = wasPlaying)
+        persistCurrentMemory()
         persistPlayback()
         publishState()
     }
@@ -352,8 +369,10 @@ class PlaybackCoordinator(
         shouldPlay: Boolean,
         restartAutomaticTimer: Boolean,
         targetQueue: List<AudioItem> = queue,
+        saveCurrentMemory: Boolean = true,
     ) {
         if (targetQueue.isEmpty()) return
+        if (saveCurrentMemory) persistCurrentMemory()
         autoSkipPreview = null
         val selection = TrackSelection(
             queue = targetQueue,
@@ -374,6 +393,10 @@ class PlaybackCoordinator(
         if (oldCurrentItem == null && queue.none { it.key in itemsByKey }) return
         val nextQueue = queue.map { itemsByKey[it.key] ?: it }
         if (nextQueue == queue) return
+        if (oldCurrentItem != null) persistCurrentMemory()
+        itemsByKey.forEach { (oldKey, item) ->
+            if (oldKey != item.key) playbackMemoryRepository.move(oldKey, item.key)
+        }
         queue = nextQueue
         val updatedCurrentItem = queue.getOrNull(currentIndex)
         if (oldCurrentItem != null && updatedCurrentItem != null) {
@@ -436,7 +459,7 @@ class PlaybackCoordinator(
         autoSkipPreview = null
         queue = selection.queue
         currentIndex = selection.index
-        savedPositionMs = 0L
+        savedPositionMs = memoryPositionFor(queue[currentIndex])
         pendingSeekMs = null
         desiredPlaying = selection.shouldPlay
         resetFadeForTrack()
@@ -486,6 +509,11 @@ class PlaybackCoordinator(
         }
         if (failed) consecutiveLoadFailures++
         if (player?.isPrepared == true) savedPositionMs = player?.positionMs() ?: savedPositionMs
+        if (failed) {
+            persistCurrentMemory()
+        } else {
+            clearCurrentMemory()
+        }
         player?.release()
         if (!failed && timerState.waitingForTrackEnd) {
             desiredPlaying = false
@@ -497,15 +525,16 @@ class PlaybackCoordinator(
             persistPlayback()
             publishState()
         } else {
-            advance(manual = false)
+            advance(manual = false, saveCurrentMemory = false)
         }
     }
 
-    private fun advance(manual: Boolean) {
+    private fun advance(manual: Boolean, saveCurrentMemory: Boolean = true) {
         if (queue.isEmpty()) return
         if (!manual && timerState.waitingForTrackEnd) {
             desiredPlaying = false
             pausePlayer()
+            if (saveCurrentMemory) persistCurrentMemory()
             timerState = sleepTimer.stop()
             persistPlayback()
             publishState()
@@ -528,12 +557,14 @@ class PlaybackCoordinator(
                     index = move.index,
                     shouldPlay = shouldPlay,
                     restartAutomaticTimer = manual && shouldPlay,
+                    saveCurrentMemory = saveCurrentMemory,
                 )
             }
 
             QueueMove.Stop -> {
                 desiredPlaying = false
                 pausePlayer()
+                if (saveCurrentMemory) persistCurrentMemory()
                 persistPlayback()
                 publishState()
             }
@@ -560,6 +591,7 @@ class PlaybackCoordinator(
                 desiredPlaying = false
                 pausePlayer()
                 timerState = sleepTimer.stop()
+                persistCurrentMemory()
                 persistPlayback()
             }
 
@@ -588,6 +620,7 @@ class PlaybackCoordinator(
             pendingSeekMs = null
         }
         persistPlayback()
+        persistCurrentMemory()
         publishState()
     }
 
@@ -911,6 +944,60 @@ class PlaybackCoordinator(
         player?.durationMs() ?: 0L
     } else {
         queue.getOrNull(currentIndex)?.durationMs ?: 0L
+    }
+
+    private fun memoryPositionFor(item: AudioItem): Long {
+        val settings = settingsRepository.state.value
+        if (!settings.memoryPlaybackEnabled) return 0L
+        val memory = playbackMemoryRepository.read(item.key) ?: return 0L
+        val now = System.currentTimeMillis()
+        val duration = item.durationMs.coerceAtLeast(0L)
+        if (memory.lastPlayedAtMs <= 0L ||
+            memory.positionMs <= MEMORY_POSITION_THRESHOLD_MS ||
+            (duration > 0L && memory.positionMs >= duration) ||
+            isMemoryExpired(memory.lastPlayedAtMs, settings.memoryExpirationDays, now)
+        ) {
+            playbackMemoryRepository.clear(item.key)
+            return 0L
+        }
+        return memory.positionMs
+    }
+
+    private fun persistCurrentMemory() {
+        val item = queue.getOrNull(currentIndex) ?: return
+        if (!settingsRepository.state.value.memoryPlaybackEnabled) return
+        val position = currentPosition().coerceAtLeast(0L)
+        val duration = currentDuration().coerceAtLeast(0L)
+        if (position <= MEMORY_POSITION_THRESHOLD_MS ||
+            (duration > 0L && position >= duration)
+        ) {
+            playbackMemoryRepository.clear(item.key)
+        } else {
+            playbackMemoryRepository.save(
+                audioKey = item.key,
+                positionMs = position,
+                lastPlayedAtMs = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    private fun clearCurrentMemory() {
+        queue.getOrNull(currentIndex)?.let { playbackMemoryRepository.clear(it.key) }
+    }
+
+    private fun persistCurrentPositionOnMain() {
+        persistCurrentMemory()
+        persistPlayback()
+    }
+
+    private fun isMemoryExpired(
+        lastPlayedAtMs: Long,
+        expirationDays: Long,
+        nowMs: Long,
+    ): Boolean {
+        if (expirationDays <= 0L || lastPlayedAtMs <= 0L || nowMs <= lastPlayedAtMs) return false
+        if (expirationDays > Long.MAX_VALUE / MILLIS_PER_DAY) return false
+        return nowMs - lastPlayedAtMs >= expirationDays * MILLIS_PER_DAY
     }
 
     private fun persistPlayback() {
