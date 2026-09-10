@@ -395,7 +395,16 @@ class PlaybackCoordinator(
         if (nextQueue == queue) return
         if (oldCurrentItem != null) persistCurrentMemory()
         itemsByKey.forEach { (oldKey, item) ->
-            if (oldKey != item.key) playbackMemoryRepository.move(oldKey, item.key)
+            val oldItem = queue.firstOrNull { it.key == oldKey } ?: return@forEach
+            val contentChanged = oldItem.contentHash != null &&
+                item.contentHash != null &&
+                oldItem.contentHash != item.contentHash
+            val oldUri = oldItem.uri.toString()
+            if (contentChanged) {
+                playbackMemoryRepository.clear(oldUri)
+            } else if (oldKey != item.key) {
+                playbackMemoryRepository.move(oldUri, item.uri.toString())
+            }
         }
         queue = nextQueue
         val updatedCurrentItem = queue.getOrNull(currentIndex)
@@ -949,15 +958,18 @@ class PlaybackCoordinator(
     private fun memoryPositionFor(item: AudioItem): Long {
         val settings = settingsRepository.state.value
         if (!settings.memoryPlaybackEnabled) return 0L
-        val memory = playbackMemoryRepository.read(item.key) ?: return 0L
+        val memory = playbackMemoryRepository.read(item.uri.toString()) ?: return 0L
         val now = System.currentTimeMillis()
         val duration = item.durationMs.coerceAtLeast(0L)
         if (memory.lastPlayedAtMs <= 0L ||
+            (memory.contentHash != null &&
+                item.contentHash != null &&
+                memory.contentHash != item.contentHash) ||
             memory.positionMs <= MEMORY_POSITION_THRESHOLD_MS ||
             (duration > 0L && memory.positionMs >= duration) ||
             isMemoryExpired(memory.lastPlayedAtMs, settings.memoryExpirationDays, now)
         ) {
-            playbackMemoryRepository.clear(item.key)
+            playbackMemoryRepository.clear(item.uri.toString())
             return 0L
         }
         return memory.positionMs
@@ -971,10 +983,10 @@ class PlaybackCoordinator(
         if (position <= MEMORY_POSITION_THRESHOLD_MS ||
             (duration > 0L && position >= duration)
         ) {
-            playbackMemoryRepository.clear(item.key)
+            playbackMemoryRepository.clear(item.uri.toString())
         } else {
             playbackMemoryRepository.save(
-                audioKey = item.key,
+                audioKey = item.uri.toString(),
                 positionMs = position,
                 lastPlayedAtMs = System.currentTimeMillis(),
             )
@@ -982,7 +994,7 @@ class PlaybackCoordinator(
     }
 
     private fun clearCurrentMemory() {
-        queue.getOrNull(currentIndex)?.let { playbackMemoryRepository.clear(it.key) }
+        queue.getOrNull(currentIndex)?.let { playbackMemoryRepository.clear(it.uri.toString()) }
     }
 
     private fun persistCurrentPositionOnMain() {

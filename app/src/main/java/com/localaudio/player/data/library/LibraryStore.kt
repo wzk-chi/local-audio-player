@@ -162,6 +162,7 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
             AudioDatabase.TABLE_AUDIO_ITEMS,
             arrayOf(
                 AudioDatabase.COLUMN_URI,
+                AudioDatabase.COLUMN_CONTENT_HASH_ALGORITHM,
                 AudioDatabase.COLUMN_CONTENT_HASH,
                 AudioDatabase.COLUMN_MEMORY_POSITION_MS,
                 AudioDatabase.COLUMN_LAST_PLAYED_AT_MS,
@@ -173,6 +174,9 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
             null,
         ).use { cursor ->
             val uriIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_URI)
+            val hashAlgorithmIndex = cursor.getColumnIndexOrThrow(
+                AudioDatabase.COLUMN_CONTENT_HASH_ALGORITHM,
+            )
             val hashIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_CONTENT_HASH)
             val positionIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_MEMORY_POSITION_MS)
             val playedAtIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS)
@@ -181,10 +185,13 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
                 val memory = StoredPlaybackMemory(
                     positionMs = cursor.getLong(positionIndex).coerceAtLeast(0L),
                     lastPlayedAtMs = cursor.getLong(playedAtIndex),
+                    contentHash = cursor.getString(hashIndex).takeIf {
+                        !it.isNullOrBlank() &&
+                            cursor.getString(hashAlgorithmIndex) == CONTENT_HASH_ALGORITHM
+                    },
                 )
                 byUri[cursor.getString(uriIndex)] = memory
-                if (!cursor.isNull(hashIndex)) {
-                    val hash = cursor.getString(hashIndex)
+                memory.contentHash?.let { hash ->
                     if (duplicateHashes.add(hash)) {
                         byHash[hash] = memory
                     } else {
@@ -199,14 +206,23 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
     private data class StoredPlaybackMemory(
         val positionMs: Long,
         val lastPlayedAtMs: Long,
+        val contentHash: String?,
     )
 
     private data class StoredPlaybackMemories(
         val byUri: Map<String, StoredPlaybackMemory>,
         val uniqueByHash: Map<String, StoredPlaybackMemory>,
     ) {
-        fun forItem(item: AudioItem): StoredPlaybackMemory? =
-            byUri[item.key] ?: item.contentHash?.let(uniqueByHash::get)
+        fun forItem(item: AudioItem): StoredPlaybackMemory? {
+            val direct = byUri[item.uri.toString()]
+            if (direct != null) return direct.takeIf { it.matches(item) }
+            return item.contentHash
+                ?.let(uniqueByHash::get)
+                ?.takeIf { it.matches(item) }
+        }
+
+        private fun StoredPlaybackMemory.matches(item: AudioItem): Boolean =
+            contentHash == null || item.contentHash == null || contentHash == item.contentHash
     }
 
     private companion object {

@@ -2,11 +2,13 @@ package com.localaudio.player.data.library
 
 import android.content.ContentValues
 import com.localaudio.player.data.database.AudioDatabase
+import com.localaudio.player.data.hash.CONTENT_HASH_ALGORITHM
 import com.localaudio.player.data.settings.MILLIS_PER_DAY
 
 data class PlaybackMemory(
     val positionMs: Long,
     val lastPlayedAtMs: Long,
+    val contentHash: String?,
 )
 
 /** Synchronously persists per-audio resume positions in the audio library table. */
@@ -19,6 +21,8 @@ class PlaybackMemoryRepository(
             arrayOf(
                 AudioDatabase.COLUMN_MEMORY_POSITION_MS,
                 AudioDatabase.COLUMN_LAST_PLAYED_AT_MS,
+                AudioDatabase.COLUMN_CONTENT_HASH_ALGORITHM,
+                AudioDatabase.COLUMN_CONTENT_HASH,
             ),
             "${AudioDatabase.COLUMN_URI} = ?",
             arrayOf(audioKey),
@@ -36,6 +40,9 @@ class PlaybackMemoryRepository(
                 PlaybackMemory(
                     positionMs = cursor.getLong(0).coerceAtLeast(0L),
                     lastPlayedAtMs = cursor.getLong(1),
+                    contentHash = cursor.getString(3).takeIf {
+                        !it.isNullOrBlank() && cursor.getString(2) == CONTENT_HASH_ALGORITHM
+                    },
                 )
             }
         }
