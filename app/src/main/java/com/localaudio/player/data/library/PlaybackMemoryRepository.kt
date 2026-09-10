@@ -67,6 +67,19 @@ class PlaybackMemoryRepository(
         )
     }
 
+    fun clearAll() {
+        val values = ContentValues().apply {
+            putNull(AudioDatabase.COLUMN_MEMORY_POSITION_MS)
+            putNull(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS)
+        }
+        database.writableDatabase.update(
+            AudioDatabase.TABLE_AUDIO_ITEMS,
+            values,
+            null,
+            null,
+        )
+    }
+
     fun move(oldAudioKey: String, newAudioKey: String) {
         if (oldAudioKey == newAudioKey) return
         val memory = read(oldAudioKey) ?: return

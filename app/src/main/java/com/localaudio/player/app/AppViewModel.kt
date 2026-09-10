@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.localaudio.player.data.library.LibraryRepository
 import com.localaudio.player.data.library.LibraryState
 import com.localaudio.player.data.library.RecycleBinRepository
+import com.localaudio.player.data.library.PlaybackMemoryRepository
 import com.localaudio.player.data.model.AudioItem
 import com.localaudio.player.data.model.AutoSkipSegment
 import com.localaudio.player.data.model.FolderItem
@@ -38,6 +39,7 @@ class AppViewModel(
     private val autoSkipRepository: AutoSkipRepository,
     private val directorySkipRepository: DirectorySkipRepository,
     private val recycleBinRepository: RecycleBinRepository,
+    private val playbackMemoryRepository: PlaybackMemoryRepository,
     private val playbackConnection: PlaybackConnection,
     private val homeRowsBuilder: HomeRowsBuilder,
 ) : ViewModel() {
@@ -579,7 +581,10 @@ class AppViewModel(
             is SettingChange.SetFadeEnabled -> settingsRepository.updateFadeEnabled(change.value)
             is SettingChange.SetFadeDuration -> settingsRepository.updateFadeDurationMs(change.valueMs)
             is SettingChange.SetLoudnessEnabled -> settingsRepository.updateLoudnessEnabled(change.value)
-            is SettingChange.SetMemoryPlaybackEnabled -> settingsRepository.updateMemoryPlaybackEnabled(change.value)
+            is SettingChange.SetMemoryPlaybackEnabled -> {
+                settingsRepository.updateMemoryPlaybackEnabled(change.value)
+                if (!change.value) playbackMemoryRepository.clearAll()
+            }
             is SettingChange.SetMemoryExpirationDays -> settingsRepository.updateMemoryExpirationDays(change.value)
             is SettingChange.SetEqualizerEnabled -> settingsRepository.updateEqualizerEnabled(change.value)
             is SettingChange.SetEqualizerPreset -> settingsRepository.updateEqualizerPreset(change.value)
