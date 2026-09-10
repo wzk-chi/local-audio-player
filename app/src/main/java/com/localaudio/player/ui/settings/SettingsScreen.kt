@@ -69,6 +69,7 @@ fun SettingsScreen(
     onOpenAutoSkip: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenRecycleBin: () -> Unit,
+    onOpenAbout: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(stringResource(R.string.settings_title)) })
@@ -211,6 +212,15 @@ fun SettingsScreen(
                             stringResource(R.string.settings_recycle_bin_count, recycleBinCount)
                         },
                         onClick = onOpenRecycleBin,
+                    )
+                }
+            }
+            item {
+                SettingsSection(stringResource(R.string.settings_about)) {
+                    SettingChoiceRow(
+                        title = stringResource(R.string.settings_about),
+                        value = stringResource(R.string.settings_about_value),
+                        onClick = onOpenAbout,
                     )
                 }
             }

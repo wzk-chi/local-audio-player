@@ -17,6 +17,7 @@ class AppViewModelFactory(
             directorySkipRepository = container.directorySkipRepository,
             recycleBinRepository = container.recycleBinRepository,
             playbackMemoryRepository = container.playbackMemoryRepository,
+            gitHubReleaseRepository = container.gitHubReleaseRepository,
             playbackConnection = container.createPlaybackConnection(),
             homeRowsBuilder = HomeRowsBuilder(),
         ) as T

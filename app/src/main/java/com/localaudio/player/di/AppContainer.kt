@@ -16,6 +16,7 @@ import com.localaudio.player.data.skip.AutoSkipRepository
 import com.localaudio.player.data.skip.AutoSkipStore
 import com.localaudio.player.data.skip.DirectorySkipRepository
 import com.localaudio.player.data.skip.DirectorySkipStore
+import com.localaudio.player.data.update.GitHubReleaseRepository
 import com.localaudio.player.playback.PlaybackConnection
 import com.localaudio.player.playback.PlaybackStore
 
@@ -24,6 +25,7 @@ class AppContainer(context: Context) {
     private val database = AudioDatabase(context)
     val settingsRepository = SettingsRepository(context)
     val playbackMemoryRepository = PlaybackMemoryRepository(database)
+    val gitHubReleaseRepository = GitHubReleaseRepository()
     val autoSkipRepository = AutoSkipRepository(AutoSkipStore(database))
     val directorySkipRepository = DirectorySkipRepository(DirectorySkipStore(context))
     val recycleBinRepository = RecycleBinRepository(RecycleBinStore(database))

@@ -44,6 +44,7 @@ import com.localaudio.player.ui.player.PlaybackProgressSlider
 import com.localaudio.player.ui.player.PlayerScreen
 import com.localaudio.player.ui.settings.LibrarySettingsScreen
 import com.localaudio.player.ui.settings.AutoSkipScreen
+import com.localaudio.player.ui.settings.AboutScreen
 import com.localaudio.player.ui.settings.RecycleBinScreen
 import com.localaudio.player.ui.settings.EqualizerScreen
 import com.localaudio.player.ui.settings.SettingsScreen
@@ -67,7 +68,8 @@ fun LocalAudioApp(
         state.screen == AppScreen.LIBRARY_SETTINGS ||
         state.screen == AppScreen.AUTO_SKIP_SETTINGS ||
         state.screen == AppScreen.RECYCLE_BIN ||
-        state.screen == AppScreen.EQUALIZER_SETTINGS
+        state.screen == AppScreen.EQUALIZER_SETTINGS ||
+        state.screen == AppScreen.ABOUT
     val pagerState = rememberPagerState(
         initialPage = mainPageFor(state.screen),
         pageCount = { MAIN_PAGE_COUNT },
@@ -152,6 +154,12 @@ fun LocalAudioApp(
                                     ),
                                 )
                             },
+                        )
+                        AppScreen.ABOUT -> AboutScreen(
+                            isCheckingForUpdates = state.isCheckingForUpdates,
+                            onBack = { onEvent(AppEvent.Back) },
+                            onOpenGithubRepository = { onEvent(AppEvent.OpenGithubRepository) },
+                            onCheckForUpdates = { onEvent(AppEvent.CheckForUpdates) },
                         )
                         else -> error("Unexpected secondary screen: ${state.screen}")
                         }
@@ -290,6 +298,7 @@ fun LocalAudioApp(
                                         onOpenAutoSkip = { onEvent(AppEvent.OpenAutoSkipSettings) },
                                         onOpenLibrary = { onEvent(AppEvent.SelectScreen(AppScreen.LIBRARY_SETTINGS)) },
                                         onOpenRecycleBin = { onEvent(AppEvent.OpenRecycleBin) },
+                                        onOpenAbout = { onEvent(AppEvent.OpenAbout) },
                                     )
                                 }
                                 PlaybackControls(
@@ -309,6 +318,7 @@ fun LocalAudioApp(
                             AppScreen.AUTO_SKIP_SETTINGS,
                             AppScreen.RECYCLE_BIN,
                             AppScreen.EQUALIZER_SETTINGS,
+                            AppScreen.ABOUT,
                             AppScreen.HOME_SEARCH -> {
                                 error("Secondary screen is outside the main pager")
                             }
@@ -370,8 +380,9 @@ private fun BottomNavigation(screen: AppScreen, onScreenSelected: (AppScreen) ->
         )
         NavigationBarItem(
             selected = screen == AppScreen.SETTINGS ||
-                screen == AppScreen.LIBRARY_SETTINGS ||
-                screen == AppScreen.EQUALIZER_SETTINGS,
+            screen == AppScreen.LIBRARY_SETTINGS ||
+                screen == AppScreen.EQUALIZER_SETTINGS ||
+                screen == AppScreen.ABOUT,
             onClick = { onScreenSelected(AppScreen.SETTINGS) },
             icon = { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.nav_settings)) },
             label = { Text(stringResource(R.string.nav_settings)) },
@@ -387,7 +398,8 @@ private fun mainPageFor(screen: AppScreen): Int = when (screen) {
     AppScreen.LIBRARY_SETTINGS,
     AppScreen.AUTO_SKIP_SETTINGS,
     AppScreen.RECYCLE_BIN,
-    AppScreen.EQUALIZER_SETTINGS -> 2
+    AppScreen.EQUALIZER_SETTINGS,
+    AppScreen.ABOUT -> 2
 }
 
 private fun screenForMainPage(page: Int): AppScreen = when (page) {

@@ -1,8 +1,10 @@
 package com.localaudio.player
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
                                 effect.message,
                                 Toast.LENGTH_SHORT,
                             ).show()
+                            is AppEffect.OpenUrl -> openExternalUrl(effect.url)
                         }
                     }
                 }
@@ -104,6 +107,18 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             viewModel.onEvent(AppEvent.NotificationPermissionHandled)
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(
+                this,
+                getString(R.string.about_open_url_failed),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
 }

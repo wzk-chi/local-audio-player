@@ -3,6 +3,7 @@ package com.localaudio.player.app
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.localaudio.player.BuildConfig
 import com.localaudio.player.data.library.LibraryRepository
 import com.localaudio.player.data.library.LibraryState
 import com.localaudio.player.data.library.RecycleBinRepository
@@ -15,6 +16,7 @@ import com.localaudio.player.data.settings.AppSettings
 import com.localaudio.player.data.settings.SettingsRepository
 import com.localaudio.player.data.skip.AutoSkipRepository
 import com.localaudio.player.data.skip.DirectorySkipRepository
+import com.localaudio.player.data.update.GitHubReleaseRepository
 import com.localaudio.player.playback.PlaybackCommand
 import com.localaudio.player.playback.PlaybackConnection
 import com.localaudio.player.playback.PlaybackState
@@ -40,6 +42,7 @@ class AppViewModel(
     private val directorySkipRepository: DirectorySkipRepository,
     private val recycleBinRepository: RecycleBinRepository,
     private val playbackMemoryRepository: PlaybackMemoryRepository,
+    private val gitHubReleaseRepository: GitHubReleaseRepository,
     private val playbackConnection: PlaybackConnection,
     private val homeRowsBuilder: HomeRowsBuilder,
 ) : ViewModel() {
@@ -47,6 +50,7 @@ class AppViewModel(
         NavigationState(homeLocation = settingsRepository.state.value.savedHomeLocation),
     )
     private val activeAutoSkipMark = MutableStateFlow<ActiveAutoSkipMark?>(null)
+    private val isCheckingForUpdates = MutableStateFlow(false)
     private val _effects = Channel<AppEffect>(Channel.BUFFERED)
 
     val effects: Flow<AppEffect> = _effects.receiveAsFlow()
@@ -111,8 +115,12 @@ class AppViewModel(
             )
         },
         directorySkipRepository.state,
-    ) { content, directorySkipRules ->
-        content.copy(directorySkipRules = directorySkipRules)
+        isCheckingForUpdates,
+    ) { content, directorySkipRules, checkingForUpdates ->
+        content.copy(
+            directorySkipRules = directorySkipRules,
+            isCheckingForUpdates = checkingForUpdates,
+        )
     }
 
     private val contentStateFlow = combine(
@@ -182,6 +190,10 @@ class AppViewModel(
     fun onEvent(event: AppEvent) {
         when (event) {
             is AppEvent.SelectScreen -> navigateTo(event.screen)
+            AppEvent.OpenAbout -> navigateTo(AppScreen.ABOUT)
+            AppEvent.OpenGithubRepository -> openExternalUrl(GitHubReleaseRepository.REPOSITORY_URL)
+            AppEvent.CheckForUpdates -> checkForUpdates()
+            is AppEvent.OpenExternalUrl -> openExternalUrl(event.url)
             is AppEvent.OpenEqualizer -> openEqualizer(event.returnScreen)
             AppEvent.Back -> goBack()
             AppEvent.LocateCurrent -> locateCurrent()
@@ -240,6 +252,7 @@ class AppViewModel(
             AppScreen.AUTO_SKIP_SETTINGS -> navigateTo(AppScreen.SETTINGS)
             AppScreen.RECYCLE_BIN -> navigateTo(AppScreen.SETTINGS)
             AppScreen.EQUALIZER_SETTINGS -> navigateTo(navigation.value.equalizerReturnScreen)
+            AppScreen.ABOUT -> navigateTo(AppScreen.SETTINGS)
             AppScreen.PLAYER, AppScreen.SETTINGS -> navigateTo(AppScreen.HOME)
             AppScreen.HOME -> navigation.value.homeLocation?.let { updateHomeLocation(it.parent()) }
         }
@@ -550,6 +563,43 @@ class AppViewModel(
 
     private fun showMessage(message: String) {
         _effects.trySend(AppEffect.ShowMessage(message))
+    }
+
+    private fun openExternalUrl(url: String) {
+        navigation.update { it.copy(dialog = null) }
+        _effects.trySend(AppEffect.OpenUrl(url))
+    }
+
+    private fun checkForUpdates() {
+        if (isCheckingForUpdates.value) return
+        isCheckingForUpdates.value = true
+        viewModelScope.launch {
+            val result = gitHubReleaseRepository.latestRelease()
+            isCheckingForUpdates.value = false
+            result
+                .onSuccess { release ->
+                    if (GitHubReleaseRepository.isNewerVersion(
+                            latestVersion = release.version,
+                            currentVersion = BuildConfig.VERSION_NAME,
+                        )
+                    ) {
+                        navigation.update {
+                            it.copy(
+                                dialog = AppDialog.UpdateAvailable(
+                                    currentVersion = BuildConfig.VERSION_NAME,
+                                    latestVersion = release.version,
+                                    releaseUrl = release.releaseUrl,
+                                ),
+                            )
+                        }
+                    } else {
+                        showMessage("当前已是最新版本")
+                    }
+                }
+                .onFailure { error ->
+                    showMessage("检查更新失败：${error.message ?: "网络不可用"}")
+                }
+        }
     }
 
     private fun removeFolder(uri: String) {

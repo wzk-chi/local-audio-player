@@ -65,6 +65,22 @@
     <string name="settings_memory_expiration">记忆有效期（天）</string>
     <string name="settings_memory_expiration_hint">输入 0 表示永久有效，最少 1 天</string>
     <string name="settings_memory_expiration_invalid">请输入 0 或不小于 1 的整数</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_about_value">应用信息</string>
+    <string name="about_title">关于</string>
+    <string name="about_back">返回设置</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_description">余音是一款简洁的本地音频播放器，支持音乐库管理、后台播放、自动跳过和音效调节。</string>
+    <string name="about_github_repository">GitHub 仓库</string>
+    <string name="about_check_updates">检查更新</string>
+    <string name="about_checking_updates">检查更新中…</string>
+    <string name="about_update_available_title">发现新版本</string>
+    <string name="about_update_available_message">当前版本：%1$s
+最新版本：%2$s</string>
+    <string name="about_release_url">GitHub 发布页</string>
+    <string name="about_upgrade">升级</string>
+    <string name="about_cancel">取消</string>
+    <string name="about_open_url_failed">没有可用的浏览器打开此链接</string>
     <string name="equalizer_title">均衡器</string>
     <string name="equalizer_back">返回</string>
     <string name="equalizer_enabled">启用均衡器</string>

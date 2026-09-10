@@ -179,6 +179,13 @@ internal fun AppDialogs(
                 onDismiss = { onEvent(AppEvent.DismissDialog) },
             )
         }
+        is AppDialog.UpdateAvailable -> UpdateAvailableDialog(
+            currentVersion = current.currentVersion,
+            latestVersion = current.latestVersion,
+            releaseUrl = current.releaseUrl,
+            onUpgrade = { onEvent(AppEvent.OpenExternalUrl(current.releaseUrl)) },
+            onDismiss = { onEvent(AppEvent.DismissDialog) },
+        )
         AppDialog.Timer -> TimerDialog(
             state = playback,
             settings = state.settings,

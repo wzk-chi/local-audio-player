@@ -697,6 +697,51 @@ internal fun <T> ChoiceDialog(
 }
 
 @Composable
+internal fun UpdateAvailableDialog(
+    currentVersion: String,
+    latestVersion: String,
+    releaseUrl: String,
+    onUpgrade: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.about_update_available_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(
+                        R.string.about_update_available_message,
+                        currentVersion,
+                        latestVersion,
+                    ),
+                )
+                Text(
+                    text = stringResource(R.string.about_release_url),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = releaseUrl,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.about_cancel))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onUpgrade) {
+                Text(stringResource(R.string.about_upgrade))
+            }
+        },
+    )
+}
+
+@Composable
 internal fun SeekStepDialog(
     valueMs: Long,
     onSave: (Long) -> Unit,

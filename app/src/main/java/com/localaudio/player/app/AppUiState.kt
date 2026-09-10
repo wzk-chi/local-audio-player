@@ -18,6 +18,7 @@ enum class AppScreen {
     HOME_SEARCH,
     PLAYER,
     SETTINGS,
+    ABOUT,
     LIBRARY_SETTINGS,
     AUTO_SKIP_SETTINGS,
     RECYCLE_BIN,
@@ -42,6 +43,11 @@ sealed interface AppDialog {
         val endMs: Long,
         val durationMs: Long,
     ) : AppDialog
+    data class UpdateAvailable(
+        val currentVersion: String,
+        val latestVersion: String,
+        val releaseUrl: String,
+    ) : AppDialog
     data object Timer : AppDialog
     data object Theme : AppDialog
     data object Header : AppDialog
@@ -63,6 +69,7 @@ data class AppUiState(
     val directorySkipRules: List<DirectorySkipRule> = emptyList(),
     val recycleBin: RecycleBinState = RecycleBinState(),
     val activeAutoSkipMark: ActiveAutoSkipMark? = null,
+    val isCheckingForUpdates: Boolean = false,
 )
 
 data class ActiveAutoSkipMark(
@@ -94,6 +101,10 @@ sealed interface SettingChange {
 
 sealed interface AppEvent {
     data class SelectScreen(val screen: AppScreen) : AppEvent
+    data object OpenAbout : AppEvent
+    data object OpenGithubRepository : AppEvent
+    data object CheckForUpdates : AppEvent
+    data class OpenExternalUrl(val url: String) : AppEvent
     data class OpenEqualizer(val returnScreen: AppScreen) : AppEvent
     data object Back : AppEvent
     data object LocateCurrent : AppEvent
@@ -147,4 +158,5 @@ sealed interface AppEffect {
     data object OpenFolderPicker : AppEffect
     data object RequestNotificationPermission : AppEffect
     data class ShowMessage(val message: String) : AppEffect
+    data class OpenUrl(val url: String) : AppEffect
 }
