@@ -380,7 +380,7 @@ private fun BottomNavigation(screen: AppScreen, onScreenSelected: (AppScreen) ->
         )
         NavigationBarItem(
             selected = screen == AppScreen.SETTINGS ||
-            screen == AppScreen.LIBRARY_SETTINGS ||
+                screen == AppScreen.LIBRARY_SETTINGS ||
                 screen == AppScreen.EQUALIZER_SETTINGS ||
                 screen == AppScreen.ABOUT,
             onClick = { onScreenSelected(AppScreen.SETTINGS) },
