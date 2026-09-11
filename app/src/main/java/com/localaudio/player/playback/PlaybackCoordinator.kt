@@ -14,6 +14,7 @@ import com.localaudio.player.data.settings.EqualizerSettings
 import com.localaudio.player.data.settings.MAX_FADE_DURATION_MS
 import com.localaudio.player.data.settings.MIN_FADE_DURATION_MS
 import com.localaudio.player.data.settings.MEMORY_POSITION_THRESHOLD_MS
+import com.localaudio.player.data.settings.MEMORY_RESUME_OVERLAP_MS
 import com.localaudio.player.data.settings.MILLIS_PER_DAY
 import com.localaudio.player.data.settings.SettingsRepository
 import com.localaudio.player.data.skip.AutoSkipRepository
@@ -44,6 +45,7 @@ class PlaybackCoordinator(
     private var desiredPlaying = false
     private var savedPositionMs = 0L
     private var pendingSeekMs: Long? = null
+    private var memoryResumePending = false
     private var contentValidationToken = 0L
     private var autoSkipMarkingAudioKey: String? = null
     private var currentGeneration = 0L
@@ -286,6 +288,7 @@ class PlaybackCoordinator(
             publishState()
             return
         }
+        memoryResumePending = false
         scheduleTick()
         publishState()
         onPlaybackStarted()
@@ -341,6 +344,7 @@ class PlaybackCoordinator(
 
     private fun seekTo(positionMs: Long) {
         val target = positionMs.coerceIn(0L, currentDuration())
+        memoryResumePending = false
         savedPositionMs = target
         pendingSeekMs = target
         val currentPlayer = player
@@ -416,6 +420,7 @@ class PlaybackCoordinator(
                 if (fileChanged) {
                     savedPositionMs = 0L
                     pendingSeekMs = null
+                    memoryResumePending = false
                     autoSkipMarkingAudioKey = null
                     autoSkipPreview = null
                     resetFadeForTrack()
@@ -560,6 +565,7 @@ class PlaybackCoordinator(
             restartFadeIn(startImmediately = true)
             updateFadeVolume()
             if (currentPlayer.play()) {
+                memoryResumePending = false
                 scheduleTick()
             } else {
                 desiredPlaying = false
@@ -1025,6 +1031,7 @@ class PlaybackCoordinator(
     }
 
     private fun memoryPositionFor(item: AudioItem): Long {
+        memoryResumePending = false
         val settings = settingsRepository.state.value
         if (!settings.memoryPlaybackEnabled) return 0L
         val memory = playbackMemoryRepository.read(item.uri.toString()) ?: return 0L
@@ -1041,12 +1048,15 @@ class PlaybackCoordinator(
             playbackMemoryRepository.clear(item.uri.toString())
             return 0L
         }
-        return memory.positionMs
+        val resumePosition = subtractSafely(memory.positionMs, MEMORY_RESUME_OVERLAP_MS)
+        memoryResumePending = resumePosition < memory.positionMs
+        return resumePosition
     }
 
     private fun persistCurrentMemory() {
         val item = queue.getOrNull(currentIndex) ?: return
         if (!settingsRepository.state.value.memoryPlaybackEnabled) return
+        if (memoryResumePending) return
         val position = currentPosition().coerceAtLeast(0L)
         val duration = currentDuration().coerceAtLeast(0L)
         if (position <= MEMORY_POSITION_THRESHOLD_MS ||
