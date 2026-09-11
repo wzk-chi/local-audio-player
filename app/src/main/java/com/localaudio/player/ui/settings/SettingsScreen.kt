@@ -50,8 +50,7 @@ fun SettingsScreen(
     onSetFadeEnabled: (Boolean) -> Unit,
     onSetFadeDuration: (Long) -> Unit,
     onSetLoudnessEnabled: (Boolean) -> Unit,
-    onSetMemoryPlaybackEnabled: (Boolean) -> Unit,
-    onMemoryExpirationClick: () -> Unit,
+    onMemoryPlaybackClick: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onSetTimerEnabled: (Boolean) -> Unit,
     onSetWaitForCurrentEnd: (Boolean) -> Unit,
@@ -137,16 +136,14 @@ fun SettingsScreen(
                         onClick = onOpenEqualizer,
                     )
                     SettingsDivider()
-                    SettingSwitchRow(
-                        title = stringResource(R.string.settings_memory_playback),
-                        checked = settings.memoryPlaybackEnabled,
-                        onCheckedChange = onSetMemoryPlaybackEnabled,
-                    )
                     SettingChoiceRow(
-                        title = stringResource(R.string.settings_memory_expiration),
-                        value = memoryExpirationLabel(settings.memoryExpirationDays),
-                        onClick = onMemoryExpirationClick,
-                        enabled = settings.memoryPlaybackEnabled,
+                        title = stringResource(R.string.settings_memory_playback),
+                        value = if (settings.memoryPlaybackEnabled) {
+                            stringResource(R.string.settings_memory_playback_enabled)
+                        } else {
+                            stringResource(R.string.settings_memory_playback_disabled)
+                        },
+                        onClick = onMemoryPlaybackClick,
                     )
                 }
             }
@@ -319,11 +316,4 @@ private fun equalizerPresetLabel(preset: EqualizerPreset): String = when (preset
     EqualizerPreset.ROCK -> stringResource(R.string.equalizer_preset_rock)
     EqualizerPreset.CLASSICAL -> stringResource(R.string.equalizer_preset_classical)
     EqualizerPreset.CUSTOM -> stringResource(R.string.equalizer_preset_custom)
-}
-
-@Composable
-private fun memoryExpirationLabel(days: Long): String = if (days == 0L) {
-    stringResource(R.string.settings_memory_expiration_infinite)
-} else {
-    stringResource(R.string.settings_memory_expiration_days, days)
 }

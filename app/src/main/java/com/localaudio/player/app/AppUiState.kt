@@ -52,7 +52,7 @@ sealed interface AppDialog {
     data object Theme : AppDialog
     data object Header : AppDialog
     data object SeekStep : AppDialog
-    data object MemoryExpiration : AppDialog
+    data object MemoryPlayback : AppDialog
     data object TimerDuration : AppDialog
     data object AddDuration : AppDialog
 }

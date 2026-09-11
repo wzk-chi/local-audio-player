@@ -774,37 +774,52 @@ internal fun SeekStepDialog(
 }
 
 @Composable
-internal fun MemoryExpirationDialog(
-    valueDays: Long,
-    onSave: (Long) -> Unit,
+internal fun MemoryPlaybackDialog(
+    settings: AppSettings,
+    onEnabledChange: (Boolean) -> Unit,
+    onExpirationDaysChange: (Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by remember { mutableStateOf(valueDays.toString()) }
+    var text by remember(settings.memoryExpirationDays) {
+        mutableStateOf(settings.memoryExpirationDays.toString())
+    }
     val days = text.toLongOrNull()?.takeIf { it == 0L || it >= 1L }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_memory_expiration)) },
+        title = { Text(stringResource(R.string.settings_memory_playback)) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it.filter(Char::isDigit) },
-                singleLine = true,
-                label = { Text(stringResource(R.string.dialog_days)) },
-                supportingText = {
-                    Text(stringResource(R.string.settings_memory_expiration_hint))
-                },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SettingSwitchRow(
+                    title = stringResource(R.string.settings_memory_playback),
+                    checked = settings.memoryPlaybackEnabled,
+                    onCheckedChange = onEnabledChange,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { value -> text = value.filter(Char::isDigit) },
+                    enabled = settings.memoryPlaybackEnabled,
+                    singleLine = true,
+                    isError = settings.memoryPlaybackEnabled && days == null,
+                    label = { Text(stringResource(R.string.dialog_days)) },
+                    supportingText = {
+                        Text(stringResource(R.string.settings_memory_expiration_hint))
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
         },
         confirmButton = {
             TextButton(
-                enabled = days != null,
-                onClick = { days?.let(onSave) },
+                enabled = !settings.memoryPlaybackEnabled || days != null,
+                onClick = {
+                    days?.let(onExpirationDaysChange)
+                    onDismiss()
+                },
             ) {
-                Text(stringResource(R.string.dialog_save))
+                Text(stringResource(R.string.dialog_confirm))
             }
         },
     )

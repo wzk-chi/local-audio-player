@@ -245,11 +245,13 @@ internal fun AppDialogs(
             },
             onDismiss = { onEvent(AppEvent.DismissDialog) },
         )
-        AppDialog.MemoryExpiration -> MemoryExpirationDialog(
-            valueDays = state.settings.memoryExpirationDays,
-            onSave = { valueDays ->
-                onEvent(AppEvent.UpdateSetting(SettingChange.SetMemoryExpirationDays(valueDays)))
-                onEvent(AppEvent.DismissDialog)
+        AppDialog.MemoryPlayback -> MemoryPlaybackDialog(
+            settings = state.settings,
+            onEnabledChange = {
+                onEvent(AppEvent.UpdateSetting(SettingChange.SetMemoryPlaybackEnabled(it)))
+            },
+            onExpirationDaysChange = {
+                onEvent(AppEvent.UpdateSetting(SettingChange.SetMemoryExpirationDays(it)))
             },
             onDismiss = { onEvent(AppEvent.DismissDialog) },
         )
