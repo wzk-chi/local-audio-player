@@ -856,6 +856,11 @@ internal fun MemoryPlaybackDialog(
                     checked = settings.memoryPlaybackEnabled,
                     onCheckedChange = onEnabledChange,
                 )
+                Text(
+                    text = stringResource(R.string.settings_memory_expiration),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedTextField(
                     value = text,
                     onValueChange = { value -> text = value.filter(Char::isDigit) },
