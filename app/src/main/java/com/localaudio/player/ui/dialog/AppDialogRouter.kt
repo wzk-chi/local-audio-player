@@ -245,6 +245,14 @@ internal fun AppDialogs(
             },
             onDismiss = { onEvent(AppEvent.DismissDialog) },
         )
+        AppDialog.FadeDuration -> FadeDurationDialog(
+            valueMs = state.settings.fadeDurationMs,
+            onSave = { valueMs ->
+                onEvent(AppEvent.UpdateSetting(SettingChange.SetFadeDuration(valueMs)))
+                onEvent(AppEvent.DismissDialog)
+            },
+            onDismiss = { onEvent(AppEvent.DismissDialog) },
+        )
         AppDialog.MemoryPlayback -> MemoryPlaybackDialog(
             settings = state.settings,
             onEnabledChange = {

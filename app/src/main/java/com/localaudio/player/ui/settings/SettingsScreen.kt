@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,21 +13,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.localaudio.player.R
 import com.localaudio.player.data.settings.AppSettings
 import com.localaudio.player.data.settings.EqualizerPreset
-import com.localaudio.player.data.settings.FADE_DURATION_STEP_MS
-import com.localaudio.player.data.settings.MAX_FADE_DURATION_MS
-import com.localaudio.player.data.settings.MIN_FADE_DURATION_MS
 import com.localaudio.player.data.settings.HomeHeaderMode
 import com.localaudio.player.data.settings.ThemeMode
 import com.localaudio.player.ui.components.SettingChoiceRow
@@ -48,7 +41,7 @@ fun SettingsScreen(
     onSetShowAlbumCover: (Boolean) -> Unit,
     onSetShowWhenLocked: (Boolean) -> Unit,
     onSetFadeEnabled: (Boolean) -> Unit,
-    onSetFadeDuration: (Long) -> Unit,
+    onFadeDurationClick: () -> Unit,
     onSetLoudnessEnabled: (Boolean) -> Unit,
     onMemoryPlaybackClick: () -> Unit,
     onOpenEqualizer: () -> Unit,
@@ -114,10 +107,14 @@ fun SettingsScreen(
                         checked = settings.fadeEnabled,
                         onCheckedChange = onSetFadeEnabled,
                     )
-                    FadeDurationRow(
-                        durationMs = settings.fadeDurationMs,
+                    SettingChoiceRow(
+                        title = stringResource(R.string.settings_fade_duration),
+                        value = stringResource(
+                            R.string.settings_milliseconds,
+                            settings.fadeDurationMs,
+                        ),
                         enabled = settings.fadeEnabled,
-                        onDurationChange = onSetFadeDuration,
+                        onClick = onFadeDurationClick,
                     )
                     SettingsDivider()
                     SettingSwitchRow(
@@ -214,50 +211,6 @@ fun SettingsScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun FadeDurationRow(
-    durationMs: Long,
-    enabled: Boolean,
-    onDurationChange: (Long) -> Unit,
-) {
-    val sliderState = remember(durationMs) { mutableFloatStateOf(durationMs.toFloat()) }
-    val displayedDuration = (sliderState.floatValue.toLong() / FADE_DURATION_STEP_MS)
-        .times(FADE_DURATION_STEP_MS)
-        .coerceIn(MIN_FADE_DURATION_MS, MAX_FADE_DURATION_MS)
-    Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(R.string.settings_fade_duration),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(R.string.settings_milliseconds, displayedDuration),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        Slider(
-            value = sliderState.floatValue,
-            onValueChange = { sliderState.floatValue = it },
-            onValueChangeFinished = {
-                onDurationChange(
-                    (sliderState.floatValue.toLong() / FADE_DURATION_STEP_MS)
-                        .times(FADE_DURATION_STEP_MS)
-                        .coerceIn(MIN_FADE_DURATION_MS, MAX_FADE_DURATION_MS),
-                )
-            },
-            valueRange = MIN_FADE_DURATION_MS.toFloat()..MAX_FADE_DURATION_MS.toFloat(),
-            steps = ((MAX_FADE_DURATION_MS - MIN_FADE_DURATION_MS) / FADE_DURATION_STEP_MS - 1).toInt(),
-            enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

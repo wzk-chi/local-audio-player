@@ -409,8 +409,12 @@ class PlaybackCoordinator(
         queue = nextQueue
         val updatedCurrentItem = queue.getOrNull(currentIndex)
         if (oldCurrentItem != null && updatedCurrentItem != null) {
-            if (oldCurrentItem.uri != updatedCurrentItem.uri) {
-                savedPositionMs = currentPosition()
+            val currentContentChanged = oldCurrentItem.contentHash != null &&
+                updatedCurrentItem.contentHash != null &&
+                oldCurrentItem.contentHash != updatedCurrentItem.contentHash
+            if (oldCurrentItem.uri != updatedCurrentItem.uri || currentContentChanged) {
+                savedPositionMs = if (currentContentChanged) 0L else currentPosition()
+                pendingSeekMs = null
                 loadCurrent()
             } else {
                 requestLoudnessAnalysis()

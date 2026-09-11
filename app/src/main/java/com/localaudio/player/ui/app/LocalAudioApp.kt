@@ -263,8 +263,8 @@ fun LocalAudioApp(
                                         onSetFadeEnabled = {
                                             onEvent(AppEvent.UpdateSetting(SettingChange.SetFadeEnabled(it)))
                                         },
-                                        onSetFadeDuration = {
-                                            onEvent(AppEvent.UpdateSetting(SettingChange.SetFadeDuration(it)))
+                                        onFadeDurationClick = {
+                                            onEvent(AppEvent.ShowDialog(AppDialog.FadeDuration))
                                         },
                                         onSetLoudnessEnabled = {
                                             onEvent(AppEvent.UpdateSetting(SettingChange.SetLoudnessEnabled(it)))

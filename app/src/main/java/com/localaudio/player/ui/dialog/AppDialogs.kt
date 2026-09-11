@@ -26,11 +26,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +49,9 @@ import androidx.compose.ui.unit.dp
 import com.localaudio.player.R
 import com.localaudio.player.app.HomeActionTarget
 import com.localaudio.player.data.settings.AppSettings
+import com.localaudio.player.data.settings.FADE_DURATION_STEP_MS
+import com.localaudio.player.data.settings.MAX_FADE_DURATION_MS
+import com.localaudio.player.data.settings.MIN_FADE_DURATION_MS
 import com.localaudio.player.data.settings.REPEAT_ALL
 import com.localaudio.player.data.settings.REPEAT_OFF
 import com.localaudio.player.data.settings.REPEAT_ONE
@@ -767,6 +772,42 @@ internal fun SeekStepDialog(
                 enabled = valueSeconds != null && valueSeconds > 0L,
                 onClick = { valueSeconds?.let { onSave(it * 1000L) } },
             ) {
+                Text(stringResource(R.string.dialog_save))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun FadeDurationDialog(
+    valueMs: Long,
+    onSave: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sliderState = remember(valueMs) { mutableFloatStateOf(valueMs.toFloat()) }
+    val displayedDuration = (sliderState.floatValue.toLong() / FADE_DURATION_STEP_MS)
+        .times(FADE_DURATION_STEP_MS)
+        .coerceIn(MIN_FADE_DURATION_MS, MAX_FADE_DURATION_MS)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_fade_duration)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.settings_milliseconds, displayedDuration))
+                Slider(
+                    value = sliderState.floatValue,
+                    onValueChange = { sliderState.floatValue = it },
+                    valueRange = MIN_FADE_DURATION_MS.toFloat()..MAX_FADE_DURATION_MS.toFloat(),
+                    steps = ((MAX_FADE_DURATION_MS - MIN_FADE_DURATION_MS) / FADE_DURATION_STEP_MS - 1).toInt(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(displayedDuration) }) {
                 Text(stringResource(R.string.dialog_save))
             }
         },
