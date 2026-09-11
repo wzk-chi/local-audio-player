@@ -63,6 +63,8 @@
     <string name="settings_equalizer_off">关闭</string>
     <string name="settings_memory_playback">记忆播放位置</string>
     <string name="settings_memory_expiration">记忆有效期（天）</string>
+    <string name="settings_memory_expiration_days">%1$d 天</string>
+    <string name="settings_memory_expiration_infinite">永久</string>
     <string name="settings_memory_expiration_hint">输入 0 表示永久有效，最少 1 天</string>
     <string name="settings_memory_expiration_invalid">请输入 0 或不小于 1 的整数</string>
     <string name="settings_about">关于</string>
@@ -144,6 +146,7 @@
     <string name="dialog_stop_timer">取消本次定时</string>
     <string name="dialog_seek_step">快进 / 快退跨度</string>
     <string name="dialog_seconds">秒数</string>
+    <string name="dialog_days">天数</string>
     <string name="dialog_save">保存</string>
     <string name="dialog_confirm">确定</string>
     <string name="dialog_timer_length">定时长度</string>

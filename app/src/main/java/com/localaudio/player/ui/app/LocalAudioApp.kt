@@ -276,12 +276,8 @@ fun LocalAudioApp(
                                                 ),
                                             )
                                         },
-                                        onSetMemoryExpirationDays = {
-                                            onEvent(
-                                                AppEvent.UpdateSetting(
-                                                    SettingChange.SetMemoryExpirationDays(it),
-                                                ),
-                                            )
+                                        onMemoryExpirationClick = {
+                                            onEvent(AppEvent.ShowDialog(AppDialog.MemoryExpiration))
                                         },
                                         onOpenEqualizer = {
                                             onEvent(AppEvent.OpenEqualizer(AppScreen.SETTINGS))

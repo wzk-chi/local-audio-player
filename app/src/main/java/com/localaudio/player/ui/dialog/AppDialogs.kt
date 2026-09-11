@@ -774,6 +774,43 @@ internal fun SeekStepDialog(
 }
 
 @Composable
+internal fun MemoryExpirationDialog(
+    valueDays: Long,
+    onSave: (Long) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf(valueDays.toString()) }
+    val days = text.toLongOrNull()?.takeIf { it == 0L || it >= 1L }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_memory_expiration)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.filter(Char::isDigit) },
+                singleLine = true,
+                label = { Text(stringResource(R.string.dialog_days)) },
+                supportingText = {
+                    Text(stringResource(R.string.settings_memory_expiration_hint))
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = days != null,
+                onClick = { days?.let(onSave) },
+            ) {
+                Text(stringResource(R.string.dialog_save))
+            }
+        },
+    )
+}
+
+@Composable
 internal fun TimerDurationDialog(
     settings: AppSettings,
     onSelect: (Long) -> Unit,

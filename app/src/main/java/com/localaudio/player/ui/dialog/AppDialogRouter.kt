@@ -245,6 +245,14 @@ internal fun AppDialogs(
             },
             onDismiss = { onEvent(AppEvent.DismissDialog) },
         )
+        AppDialog.MemoryExpiration -> MemoryExpirationDialog(
+            valueDays = state.settings.memoryExpirationDays,
+            onSave = { valueDays ->
+                onEvent(AppEvent.UpdateSetting(SettingChange.SetMemoryExpirationDays(valueDays)))
+                onEvent(AppEvent.DismissDialog)
+            },
+            onDismiss = { onEvent(AppEvent.DismissDialog) },
+        )
         AppDialog.TimerDuration -> TimerDurationDialog(
             settings = state.settings,
             onSelect = { duration ->

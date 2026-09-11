@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,20 +14,14 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.localaudio.player.R
 import com.localaudio.player.data.settings.AppSettings
@@ -36,8 +29,6 @@ import com.localaudio.player.data.settings.EqualizerPreset
 import com.localaudio.player.data.settings.FADE_DURATION_STEP_MS
 import com.localaudio.player.data.settings.MAX_FADE_DURATION_MS
 import com.localaudio.player.data.settings.MIN_FADE_DURATION_MS
-import com.localaudio.player.data.settings.INFINITE_MEMORY_EXPIRATION_DAYS
-import com.localaudio.player.data.settings.MIN_MEMORY_EXPIRATION_DAYS
 import com.localaudio.player.data.settings.HomeHeaderMode
 import com.localaudio.player.data.settings.ThemeMode
 import com.localaudio.player.ui.components.SettingChoiceRow
@@ -60,7 +51,7 @@ fun SettingsScreen(
     onSetFadeDuration: (Long) -> Unit,
     onSetLoudnessEnabled: (Boolean) -> Unit,
     onSetMemoryPlaybackEnabled: (Boolean) -> Unit,
-    onSetMemoryExpirationDays: (Long) -> Unit,
+    onMemoryExpirationClick: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onSetTimerEnabled: (Boolean) -> Unit,
     onSetWaitForCurrentEnd: (Boolean) -> Unit,
@@ -151,10 +142,11 @@ fun SettingsScreen(
                         checked = settings.memoryPlaybackEnabled,
                         onCheckedChange = onSetMemoryPlaybackEnabled,
                     )
-                    PlaybackMemoryExpirationRow(
-                        days = settings.memoryExpirationDays,
+                    SettingChoiceRow(
+                        title = stringResource(R.string.settings_memory_expiration),
+                        value = memoryExpirationLabel(settings.memoryExpirationDays),
+                        onClick = onMemoryExpirationClick,
                         enabled = settings.memoryPlaybackEnabled,
-                        onDaysChange = onSetMemoryExpirationDays,
                     )
                 }
             }
@@ -224,55 +216,6 @@ fun SettingsScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun PlaybackMemoryExpirationRow(
-    days: Long,
-    enabled: Boolean,
-    onDaysChange: (Long) -> Unit,
-) {
-    var text by remember(days) { mutableStateOf(days.toString()) }
-    val parsedDays = text.toLongOrNull()
-    val isValid = parsedDays != null &&
-        (parsedDays == INFINITE_MEMORY_EXPIRATION_DAYS || parsedDays >= MIN_MEMORY_EXPIRATION_DAYS)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.End,
-    ) {
-        OutlinedTextField(
-            value = text,
-            onValueChange = { value ->
-                val filtered = value.filter(Char::isDigit)
-                text = filtered
-                filtered.toLongOrNull()?.let { parsed ->
-                    if (parsed == INFINITE_MEMORY_EXPIRATION_DAYS ||
-                        parsed >= MIN_MEMORY_EXPIRATION_DAYS
-                    ) {
-                        onDaysChange(parsed)
-                    }
-                }
-            },
-            enabled = enabled,
-            singleLine = true,
-            isError = enabled && !isValid,
-            label = { Text(stringResource(R.string.settings_memory_expiration)) },
-            supportingText = {
-                Text(stringResource(R.string.settings_memory_expiration_hint))
-            },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (enabled && !isValid) {
-            Text(
-                text = stringResource(R.string.settings_memory_expiration_invalid),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
         }
     }
 }
@@ -376,4 +319,11 @@ private fun equalizerPresetLabel(preset: EqualizerPreset): String = when (preset
     EqualizerPreset.ROCK -> stringResource(R.string.equalizer_preset_rock)
     EqualizerPreset.CLASSICAL -> stringResource(R.string.equalizer_preset_classical)
     EqualizerPreset.CUSTOM -> stringResource(R.string.equalizer_preset_custom)
+}
+
+@Composable
+private fun memoryExpirationLabel(days: Long): String = if (days == 0L) {
+    stringResource(R.string.settings_memory_expiration_infinite)
+} else {
+    stringResource(R.string.settings_memory_expiration_days, days)
 }
