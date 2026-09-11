@@ -3,11 +3,12 @@ package com.localaudio.player.data.library
 import android.content.ContentValues
 import android.database.Cursor
 import com.localaudio.player.data.database.AudioDatabase
+import com.localaudio.player.data.model.RecycleBinState
 import com.localaudio.player.data.model.RecycleFolder
 import com.localaudio.player.data.model.RecycleItem
 
 class RecycleBinStore(private val database: AudioDatabase) {
-    fun readState(): com.localaudio.player.data.model.RecycleBinState = runCatching {
+    fun readState(): RecycleBinState = runCatching {
         val items = database.readableDatabase.query(
             AudioDatabase.TABLE_RECYCLE_ITEMS,
             ITEM_COLUMNS,
@@ -30,10 +31,10 @@ class RecycleBinStore(private val database: AudioDatabase) {
         ).use { cursor ->
             buildList { while (cursor.moveToNext()) add(cursor.toRecycleFolder()) }
         }
-        com.localaudio.player.data.model.RecycleBinState(items, folders)
-    }.getOrDefault(com.localaudio.player.data.model.RecycleBinState())
+        RecycleBinState(items, folders)
+    }.getOrDefault(RecycleBinState())
 
-    fun writeState(state: com.localaudio.player.data.model.RecycleBinState) {
+    fun writeState(state: RecycleBinState) {
         val db = database.writableDatabase
         db.beginTransaction()
         try {

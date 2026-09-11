@@ -7,6 +7,8 @@ import com.localaudio.player.data.model.RecycleFolder
 import com.localaudio.player.data.model.RecycleItem
 import com.localaudio.player.data.model.RecycleBinState
 import com.localaudio.player.data.scan.ScannedDirectory
+import com.localaudio.player.data.util.isInPath
+import com.localaudio.player.data.util.replacePath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -229,14 +231,7 @@ class RecycleBinRepository(private val store: RecycleBinStore) {
     @Synchronized
     fun restore(keys: Set<String>): RecycleBinState {
         if (!awaitLoaded()) return _state.value
-        val current = _state.value
-        val expanded = entriesFor(keys)
-        val itemKeys = expanded.first.mapTo(HashSet()) { it.key }
-        val folderKeys = expanded.second.mapTo(HashSet()) { it.key }
-        val next = current.copy(
-            items = current.items.filterNot { it.key in itemKeys },
-            folders = current.folders.filterNot { it.key in folderKeys },
-        )
+        val next = withoutEntries(keys)
         updateState(next)
         return next
     }
@@ -315,16 +310,7 @@ class RecycleBinRepository(private val store: RecycleBinStore) {
     @Synchronized
     fun remove(keys: Set<String>) {
         if (!awaitLoaded()) return
-        val current = _state.value
-        val (items, folders) = entriesFor(keys)
-        val itemKeys = items.mapTo(HashSet()) { it.key }
-        val folderKeys = folders.mapTo(HashSet()) { it.key }
-        updateState(
-            current.copy(
-                items = current.items.filterNot { it.key in itemKeys },
-                folders = current.folders.filterNot { it.key in folderKeys },
-            ),
-        )
+        updateState(withoutEntries(keys))
     }
 
     private fun updateState(next: RecycleBinState) {
@@ -332,6 +318,18 @@ class RecycleBinRepository(private val store: RecycleBinStore) {
         _state.value = next
         rebuildIndexes(next)
         persist(next)
+    }
+
+    private fun withoutEntries(keys: Set<String>): RecycleBinState {
+        val current = _state.value
+        val (items, folders) = entriesFor(keys)
+        if (items.isEmpty() && folders.isEmpty()) return current
+        val itemKeys = items.mapTo(HashSet()) { it.key }
+        val folderKeys = folders.mapTo(HashSet()) { it.key }
+        return current.copy(
+            items = current.items.filterNot { it.key in itemKeys },
+            folders = current.folders.filterNot { it.key in folderKeys },
+        )
     }
 
     private fun persist(state: RecycleBinState) {
@@ -513,11 +511,5 @@ class RecycleBinRepository(private val store: RecycleBinStore) {
         const val URI_CACHE_SIZE = 1024
         const val ITEM_KEY_PREFIX = "item:"
         const val FOLDER_KEY_PREFIX = "folder:"
-
-        fun isInPath(path: String, parent: String): Boolean =
-            parent.isEmpty() || path == parent || path.startsWith("$parent/")
-
-        fun replacePath(path: String, oldPath: String, newPath: String): String =
-            if (path == oldPath) newPath else newPath + path.removePrefix(oldPath)
     }
 }

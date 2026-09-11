@@ -64,22 +64,17 @@ fun LocalAudioApp(
     val togglePlayback = {
         dispatchPlayback(if (playback.isPlaying) PlaybackCommand.Pause else PlaybackCommand.Play)
     }
-    val isSecondarySettings = state.screen == AppScreen.HOME_SEARCH ||
-        state.screen == AppScreen.LIBRARY_SETTINGS ||
-        state.screen == AppScreen.AUTO_SKIP_SETTINGS ||
-        state.screen == AppScreen.RECYCLE_BIN ||
-        state.screen == AppScreen.EQUALIZER_SETTINGS ||
-        state.screen == AppScreen.ABOUT
+    val isSecondaryScreen = state.screen.isSecondaryScreen()
     val pagerState = rememberPagerState(
-        initialPage = mainPageFor(state.screen),
+        initialPage = state.screen.mainPage(),
         pageCount = { MAIN_PAGE_COUNT },
     )
     val saveableStateHolder = rememberSaveableStateHolder()
     val latestScreen by rememberUpdatedState(state.screen)
 
     LaunchedEffect(state.screen) {
-        if (!isSecondarySettings) {
-            val targetPage = mainPageFor(state.screen)
+        if (!isSecondaryScreen) {
+            val targetPage = state.screen.mainPage()
             if (
                 pagerState.currentPage != targetPage ||
                 pagerState.currentPageOffsetFraction != 0f
@@ -107,7 +102,7 @@ fun LocalAudioApp(
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f)) {
-                    if (isSecondarySettings) {
+                    if (isSecondaryScreen) {
                         saveableStateHolder.SaveableStateProvider(state.screen.name) {
                         when (state.screen) {
                         AppScreen.HOME_SEARCH -> HomeSearchScreen(
@@ -314,8 +309,8 @@ fun LocalAudioApp(
                     }
                 }
 
-                val pagerScreen = if (isSecondarySettings) state.screen else screenForMainPage(pagerState.settledPage)
-                if (!isSecondarySettings) {
+                val pagerScreen = if (isSecondaryScreen) state.screen else screenForMainPage(pagerState.settledPage)
+                if (!isSecondaryScreen) {
                     BottomNavigation(pagerScreen) { onEvent(AppEvent.SelectScreen(it)) }
                 }
             }
@@ -365,10 +360,7 @@ private fun BottomNavigation(screen: AppScreen, onScreenSelected: (AppScreen) ->
             label = { Text(stringResource(R.string.nav_player)) },
         )
         NavigationBarItem(
-            selected = screen == AppScreen.SETTINGS ||
-                screen == AppScreen.LIBRARY_SETTINGS ||
-                screen == AppScreen.EQUALIZER_SETTINGS ||
-                screen == AppScreen.ABOUT,
+            selected = screen == AppScreen.SETTINGS,
             onClick = { onScreenSelected(AppScreen.SETTINGS) },
             icon = { Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.nav_settings)) },
             label = { Text(stringResource(R.string.nav_settings)) },
@@ -376,16 +368,15 @@ private fun BottomNavigation(screen: AppScreen, onScreenSelected: (AppScreen) ->
     }
 }
 
-private fun mainPageFor(screen: AppScreen): Int = when (screen) {
-    AppScreen.HOME -> 0
+private fun AppScreen.isSecondaryScreen(): Boolean = this != AppScreen.HOME &&
+    this != AppScreen.PLAYER &&
+    this != AppScreen.SETTINGS
+
+private fun AppScreen.mainPage(): Int = when (this) {
+    AppScreen.HOME,
     AppScreen.HOME_SEARCH -> 0
     AppScreen.PLAYER -> 1
-    AppScreen.SETTINGS,
-    AppScreen.LIBRARY_SETTINGS,
-    AppScreen.AUTO_SKIP_SETTINGS,
-    AppScreen.RECYCLE_BIN,
-    AppScreen.EQUALIZER_SETTINGS,
-    AppScreen.ABOUT -> 2
+    else -> 2
 }
 
 private fun screenForMainPage(page: Int): AppScreen = when (page) {

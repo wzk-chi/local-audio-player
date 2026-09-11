@@ -17,6 +17,8 @@ import com.localaudio.player.data.settings.SettingsRepository
 import com.localaudio.player.data.skip.AutoSkipRepository
 import com.localaudio.player.data.skip.DirectorySkipRepository
 import com.localaudio.player.data.update.GitHubReleaseRepository
+import com.localaudio.player.data.util.isInPath
+import com.localaudio.player.data.util.replacePath
 import com.localaudio.player.playback.PlaybackCommand
 import com.localaudio.player.playback.PlaybackConnection
 import com.localaudio.player.playback.PlaybackState
@@ -612,14 +614,6 @@ class AppViewModel(
             updateHomeLocation(null)
         }
         libraryRepository.removeFolder(uri)
-    }
-
-    private companion object {
-        fun isInPath(path: String, parent: String): Boolean =
-            path == parent || (parent.isNotEmpty() && path.startsWith("$parent/"))
-
-        fun replacePath(path: String, oldPath: String, newPath: String): String =
-            if (path == oldPath) newPath else newPath + path.removePrefix(oldPath)
     }
 
     private fun updateSetting(change: SettingChange) {

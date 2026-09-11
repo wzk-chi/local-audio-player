@@ -1,6 +1,8 @@
 package com.localaudio.player.data.skip
 
 import com.localaudio.player.data.model.DirectorySkipRule
+import com.localaudio.player.data.util.isInPath
+import com.localaudio.player.data.util.replacePath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,10 +162,5 @@ class DirectorySkipRepository(
         fun nextRevision(current: Long): Long =
             if (current == Long.MAX_VALUE) 0L else current + 1L
 
-        fun isInPath(path: String, parent: String): Boolean =
-            path == parent || (parent.isNotEmpty() && path.startsWith("$parent/"))
-
-        fun replacePath(path: String, oldPath: String, newPath: String): String =
-            if (path == oldPath) newPath else newPath + path.removePrefix(oldPath)
     }
 }

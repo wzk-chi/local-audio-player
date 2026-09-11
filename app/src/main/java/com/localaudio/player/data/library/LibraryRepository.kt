@@ -17,6 +17,8 @@ import com.localaudio.player.data.scan.ScannedDirectory
 import com.localaudio.player.data.settings.SettingsRepository
 import com.localaudio.player.data.skip.AutoSkipRepository
 import com.localaudio.player.data.skip.DirectorySkipRepository
+import com.localaudio.player.data.util.isInPath
+import com.localaudio.player.data.util.replacePath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -705,11 +707,4 @@ class LibraryRepository(
         val value: T,
     )
 
-    private companion object {
-        fun isInPath(path: String, parent: String): Boolean =
-            parent.isEmpty() || path == parent || path.startsWith("$parent/")
-
-        fun replacePath(path: String, oldPath: String, newPath: String): String =
-            if (path == oldPath) newPath else newPath + path.removePrefix(oldPath)
-    }
 }

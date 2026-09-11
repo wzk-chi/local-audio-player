@@ -45,6 +45,7 @@ import com.localaudio.player.R
 import com.localaudio.player.data.model.AudioItem
 import com.localaudio.player.data.model.AutoSkipSegment
 import com.localaudio.player.ui.util.formatTime
+import com.localaudio.player.ui.util.displayPath
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -280,6 +281,3 @@ private fun AutoSkipRow(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
-
-private fun displayPath(folderName: String, relativePath: String): String =
-    if (relativePath.isBlank()) folderName else "$folderName/$relativePath"

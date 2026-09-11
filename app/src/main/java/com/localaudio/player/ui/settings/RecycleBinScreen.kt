@@ -49,6 +49,8 @@ import com.localaudio.player.R
 import com.localaudio.player.data.model.RecycleBinState
 import com.localaudio.player.data.model.RecycleFolder
 import com.localaudio.player.data.model.RecycleItem
+import com.localaudio.player.data.util.isInPath
+import com.localaudio.player.ui.util.displayPath
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -558,9 +560,3 @@ private fun normalizeSelection(entries: List<RecycleEntry>, selected: MutableSet
     entries.forEach(::normalize)
     return selected
 }
-
-private fun isInPath(path: String, parent: String): Boolean =
-    parent.isEmpty() || path == parent || path.startsWith("$parent/")
-
-private fun displayPath(folderName: String, relativePath: String): String =
-    if (relativePath.isBlank()) folderName else "$folderName/$relativePath"
