@@ -13,6 +13,8 @@ internal object AudioItemJson {
         .put("folderUri", item.folderUri)
         .put("folderName", item.folderName)
         .put("relativePath", item.relativePath)
+        .put("sizeBytes", item.sizeBytes)
+        .put("lastModifiedMs", item.lastModifiedMs)
         .apply {
             item.contentHash?.let {
                 put("contentHashAlgorithm", CONTENT_HASH_ALGORITHM)
@@ -28,6 +30,8 @@ internal object AudioItemJson {
         folderUri = json.getString("folderUri"),
         folderName = json.getString("folderName"),
         relativePath = json.optString("relativePath"),
+        sizeBytes = json.optLong("sizeBytes", -1L),
+        lastModifiedMs = json.optLong("lastModifiedMs", -1L),
         contentHash = json.optString("contentHash")
             .takeIf { it.isNotBlank() && json.optString("contentHashAlgorithm") == CONTENT_HASH_ALGORITHM },
     )

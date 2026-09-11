@@ -26,6 +26,11 @@ data class AudioFileMetadata(
     val lastModifiedMs: Long,
 )
 
+data class AudioRefreshResult(
+    val item: AudioItem,
+    val fileChanged: Boolean,
+)
+
 /** SAF scanner using one query per directory and a small bounded detail pool. */
 class MediaScanner(private val context: Context) {
     private val hashCalculator = AudioHashCalculator(context)
@@ -138,13 +143,13 @@ class MediaScanner(private val context: Context) {
     }
 
     /** Refreshes content identity only when the provider reports changed file metadata. */
-    fun refreshIfChanged(item: AudioItem): AudioItem {
-        val metadata = readFileMetadata(item.uri) ?: return item
+    fun refreshIfChanged(item: AudioItem): AudioRefreshResult {
+        val metadata = readFileMetadata(item.uri) ?: return AudioRefreshResult(item, false)
         val current = item.copy(
             sizeBytes = metadata.sizeBytes,
             lastModifiedMs = metadata.lastModifiedMs,
         )
-        if (hasSameFileMetadata(current, item)) return item
+        if (hasSameFileMetadata(current, item)) return AudioRefreshResult(item, false)
 
         checkInterrupted()
         val contentHash = hashCalculator.calculate(item.uri)
@@ -154,9 +159,20 @@ class MediaScanner(private val context: Context) {
         } else {
             readDuration(item.uri)
         }
-        return current.copy(
-            durationMs = durationMs,
-            contentHash = contentHash,
+        val metadataWasKnown = item.sizeBytes >= 0L && item.lastModifiedMs >= 0L
+        val fileChanged = if (metadataWasKnown) {
+            true
+        } else {
+            item.contentHash != null &&
+                contentHash != null &&
+                item.contentHash != contentHash
+        }
+        return AudioRefreshResult(
+            item = current.copy(
+                durationMs = durationMs,
+                contentHash = contentHash,
+            ),
+            fileChanged = fileChanged,
         )
     }
 

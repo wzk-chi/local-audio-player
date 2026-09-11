@@ -40,6 +40,7 @@ class PlaybackCoordinator(
     private var player: PlatformPlayer? = null
     private var queue = emptyList<AudioItem>()
     private var currentIndex = -1
+    private var loadedItemKey: String? = null
     private var desiredPlaying = false
     private var savedPositionMs = 0L
     private var pendingSeekMs: Long? = null
@@ -111,6 +112,7 @@ class PlaybackCoordinator(
 
     fun attachPlayer(player: PlatformPlayer) {
         this.player = player
+        loadedItemKey = null
         appliedVolumePlayer = null
         appliedGainDb = Float.NaN
         appliedEqualizer = null
@@ -187,6 +189,7 @@ class PlaybackCoordinator(
         persistPlayback()
         player?.release()
         player = null
+        loadedItemKey = null
         appliedVolumePlayer = null
         appliedGainDb = Float.NaN
         appliedEqualizer = null
@@ -246,7 +249,10 @@ class PlaybackCoordinator(
         desiredPlaying = true
         requestLoudnessAnalysis()
         val currentPlayer = player
-        if (currentPlayer == null || !currentPlayer.isPrepared) {
+        val currentItem = queue.getOrNull(currentIndex)
+        if (currentPlayer == null || currentItem == null ||
+            !currentPlayer.isPrepared || loadedItemKey != currentItem.key
+        ) {
             loadCurrent()
             return
         }
@@ -373,6 +379,7 @@ class PlaybackCoordinator(
     private fun loadCurrent() {
         val item = queue.getOrNull(currentIndex) ?: return
         if (player == null) return
+        loadedItemKey = null
         validateCurrentItem {
             loadCurrentInternal()
         }
@@ -388,6 +395,7 @@ class PlaybackCoordinator(
         appliedVolumePlayer = null
         appliedGainDb = Float.NaN
         appliedEqualizer = null
+        loadedItemKey = item.key
         val generation = currentPlayer.load(item.uri)
         currentGeneration = generation
         publishState()
@@ -396,24 +404,26 @@ class PlaybackCoordinator(
     private fun validateCurrentItem(onValidated: (Boolean) -> Unit) {
         val item = queue.getOrNull(currentIndex) ?: return
         val token = ++contentValidationToken
-        libraryRepository.refreshAudioForPlayback(item) { refreshed ->
+        libraryRepository.refreshAudioForPlayback(item) { refreshed, fileChanged ->
             if (token != contentValidationToken || queue.getOrNull(currentIndex)?.key != item.key) {
                 return@refreshAudioForPlayback
             }
-            val changed = refreshed != item
-            if (changed) {
+            val itemUpdated = refreshed != item
+            if (itemUpdated) {
                 queue = queue.mapIndexed { index, queuedItem ->
                     if (index == currentIndex && queuedItem.key == item.key) refreshed else queuedItem
                 }
-                savedPositionMs = 0L
-                pendingSeekMs = null
-                autoSkipMarkingAudioKey = null
-                autoSkipPreview = null
-                resetFadeForTrack()
-                resetLoudnessForTrack(refreshed)
+                if (fileChanged) {
+                    savedPositionMs = 0L
+                    pendingSeekMs = null
+                    autoSkipMarkingAudioKey = null
+                    autoSkipPreview = null
+                    resetFadeForTrack()
+                    resetLoudnessForTrack(refreshed)
+                }
                 publishState()
             }
-            onValidated(changed)
+            onValidated(fileChanged)
         }
     }
 
@@ -497,6 +507,7 @@ class PlaybackCoordinator(
             contentValidationToken++
             desiredPlaying = false
             player?.release()
+            loadedItemKey = null
             queue = emptyList()
             currentIndex = -1
             savedPositionMs = 0L

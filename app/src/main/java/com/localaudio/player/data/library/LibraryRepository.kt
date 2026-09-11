@@ -11,6 +11,7 @@ import com.localaudio.player.data.model.FolderItem
 import com.localaudio.player.data.model.FolderLocation
 import com.localaudio.player.data.model.RecycleFolder
 import com.localaudio.player.data.model.ScanState
+import com.localaudio.player.data.scan.AudioRefreshResult
 import com.localaudio.player.data.scan.MediaScanner
 import com.localaudio.player.data.scan.ScannedDirectory
 import com.localaudio.player.data.settings.SettingsRepository
@@ -129,19 +130,22 @@ class LibraryRepository(
 
     fun rescanAll() = _state.value.folders.forEach(::startScan)
 
-    fun refreshAudioForPlayback(item: AudioItem, onResult: (AudioItem) -> Unit) {
+    fun refreshAudioForPlayback(item: AudioItem, onResult: (AudioItem, Boolean) -> Unit) {
         persistenceExecutor.execute {
-            val refreshed = try {
+            val refresh = try {
                 scanner.refreshIfChanged(item)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
-                item
+                AudioRefreshResult(item = item, fileChanged = false)
             } catch (_: RuntimeException) {
-                item
+                AudioRefreshResult(item = item, fileChanged = false)
             }
-            if (refreshed != item) {
+            val refreshed = refresh.item
+            if (refresh.fileChanged) {
                 playbackMemoryRepository.clear(item.uri.toString())
                 autoSkipRepository.deleteForAudioUri(item.uri.toString())
+            }
+            if (refreshed != item) {
                 store.updateItem(refreshed)
             }
             post {
@@ -155,7 +159,7 @@ class LibraryRepository(
                         persistLibrary()
                     }
                 }
-                onResult(refreshed)
+                onResult(refreshed, refresh.fileChanged)
             }
         }
     }
