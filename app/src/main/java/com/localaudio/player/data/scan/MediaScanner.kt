@@ -21,6 +21,11 @@ data class ScannedDirectory(
     val title: String,
 )
 
+data class AudioFileMetadata(
+    val sizeBytes: Long,
+    val lastModifiedMs: Long,
+)
+
 /** SAF scanner using one query per directory and a small bounded detail pool. */
 class MediaScanner(private val context: Context) {
     private val hashCalculator = AudioHashCalculator(context)
@@ -132,6 +137,29 @@ class MediaScanner(private val context: Context) {
         return enrich(discovered, knownItems)
     }
 
+    /** Refreshes content identity only when the provider reports changed file metadata. */
+    fun refreshIfChanged(item: AudioItem): AudioItem {
+        val metadata = readFileMetadata(item.uri) ?: return item
+        val current = item.copy(
+            sizeBytes = metadata.sizeBytes,
+            lastModifiedMs = metadata.lastModifiedMs,
+        )
+        if (hasSameFileMetadata(current, item)) return item
+
+        checkInterrupted()
+        val contentHash = hashCalculator.calculate(item.uri)
+        checkInterrupted()
+        val durationMs = if (contentHash == item.contentHash && item.durationMs > 0L) {
+            item.durationMs
+        } else {
+            readDuration(item.uri)
+        }
+        return current.copy(
+            durationMs = durationMs,
+            contentHash = contentHash,
+        )
+    }
+
     private fun enrich(
         items: List<AudioItem>,
         knownItems: Map<String, AudioItem>,
@@ -189,6 +217,24 @@ class MediaScanner(private val context: Context) {
             current.lastModifiedMs >= 0L &&
             current.sizeBytes == cached.sizeBytes &&
             current.lastModifiedMs == cached.lastModifiedMs
+
+    private fun readFileMetadata(uri: Uri): AudioFileMetadata? = runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            ),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val sizeBytes = if (cursor.isNull(0)) -1L else cursor.getLong(0)
+            val lastModifiedMs = if (cursor.isNull(1)) -1L else cursor.getLong(1)
+            AudioFileMetadata(sizeBytes, lastModifiedMs)
+        }
+    }.getOrNull()
 
     private fun isAudio(mime: String, name: String): Boolean {
         if (mime.startsWith("audio/", ignoreCase = true)) return true

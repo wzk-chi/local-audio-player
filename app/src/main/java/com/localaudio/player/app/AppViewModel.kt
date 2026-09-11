@@ -148,11 +148,15 @@ class AppViewModel(
         playbackConnection.connect()
         viewModelScope.launch {
             playbackConnection.state
-                .map { it.currentItem?.key }
+                .map { state ->
+                    state.currentItem?.let { item -> item.key to item.contentHash }
+                }
                 .distinctUntilChanged()
-                .collect { currentKey ->
-                    if (activeAutoSkipMark.value?.audioKey != null &&
-                        activeAutoSkipMark.value?.audioKey != currentKey
+                .collect { currentAudio ->
+                    val active = activeAutoSkipMark.value
+                    if (active != null &&
+                        (active.audioKey != currentAudio?.first ||
+                            active.contentHash != currentAudio?.second)
                     ) {
                         clearAutoSkipMark()
                     }
@@ -428,12 +432,13 @@ class AppViewModel(
         if (activeAutoSkipMark.value != null) return
         val playback = playbackConnection.state.value
         val item = playback.currentItem ?: return
-        if (item.contentHash.isNullOrBlank()) {
+        val contentHash = item.contentHash?.takeIf { it.isNotBlank() } ?: run {
             showMessage("音频哈希仍在计算，请稍后再试")
             return
         }
         activeAutoSkipMark.value = ActiveAutoSkipMark(
             audioKey = item.key,
+            contentHash = contentHash,
             startMs = playback.positionMs.coerceAtLeast(0L),
         )
         playbackConnection.dispatch(PlaybackCommand.SetAutoSkipMarking(item.key))
@@ -443,7 +448,7 @@ class AppViewModel(
         val active = activeAutoSkipMark.value ?: return
         val playback = playbackConnection.state.value
         val item = playback.currentItem
-        if (item == null || item.key != active.audioKey) {
+        if (item == null || item.key != active.audioKey || item.contentHash != active.contentHash) {
             clearAutoSkipMark()
             return
         }

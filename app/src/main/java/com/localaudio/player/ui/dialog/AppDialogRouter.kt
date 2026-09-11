@@ -245,9 +245,10 @@ internal fun AppDialogs(
             },
             onDismiss = { onEvent(AppEvent.DismissDialog) },
         )
-        AppDialog.FadeDuration -> FadeDurationDialog(
-            valueMs = state.settings.fadeDurationMs,
-            onSave = { valueMs ->
+        AppDialog.Fade -> FadeDialog(
+            settings = state.settings,
+            onSave = { enabled, valueMs ->
+                onEvent(AppEvent.UpdateSetting(SettingChange.SetFadeEnabled(enabled)))
                 onEvent(AppEvent.UpdateSetting(SettingChange.SetFadeDuration(valueMs)))
                 onEvent(AppEvent.DismissDialog)
             },

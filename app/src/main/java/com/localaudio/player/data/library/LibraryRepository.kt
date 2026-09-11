@@ -129,6 +129,37 @@ class LibraryRepository(
 
     fun rescanAll() = _state.value.folders.forEach(::startScan)
 
+    fun refreshAudioForPlayback(item: AudioItem, onResult: (AudioItem) -> Unit) {
+        persistenceExecutor.execute {
+            val refreshed = try {
+                scanner.refreshIfChanged(item)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                item
+            } catch (_: RuntimeException) {
+                item
+            }
+            if (refreshed != item) {
+                playbackMemoryRepository.clear(item.uri.toString())
+                autoSkipRepository.deleteForAudioUri(item.uri.toString())
+                store.updateItem(refreshed)
+            }
+            post {
+                if (refreshed != item) {
+                    val currentItems = _state.value.items
+                    val updatedItems = currentItems.map { current ->
+                        if (current.key == item.key) refreshed else current
+                    }
+                    if (updatedItems != currentItems) {
+                        _state.update { it.copy(items = updatedItems) }
+                        persistLibrary()
+                    }
+                }
+                onResult(refreshed)
+            }
+        }
+    }
+
     fun deleteAudio(
         item: AudioItem,
         deleteSource: Boolean,

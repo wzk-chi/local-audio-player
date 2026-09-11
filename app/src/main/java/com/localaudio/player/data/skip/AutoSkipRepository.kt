@@ -74,6 +74,15 @@ class AutoSkipRepository(
     }
 
     @Synchronized
+    fun deleteForAudioUri(audioUri: String) {
+        if (!awaitLoaded()) return
+        val normalizedUri = normalizeUri(audioUri)
+        updateSegments { segments ->
+            segments.filterNot { normalizeUri(it.audioUri) == normalizedUri }
+        }
+    }
+
+    @Synchronized
     fun update(id: String, startMs: Long, endMs: Long): AutoSkipSegment? {
         if (!awaitLoaded()) return null
         val start = startMs.coerceAtLeast(0L)

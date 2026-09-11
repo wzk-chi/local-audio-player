@@ -52,7 +52,7 @@ sealed interface AppDialog {
     data object Theme : AppDialog
     data object Header : AppDialog
     data object SeekStep : AppDialog
-    data object FadeDuration : AppDialog
+    data object Fade : AppDialog
     data object MemoryPlayback : AppDialog
     data object TimerDuration : AppDialog
     data object AddDuration : AppDialog
@@ -76,6 +76,7 @@ data class AppUiState(
 
 data class ActiveAutoSkipMark(
     val audioKey: String,
+    val contentHash: String,
     val startMs: Long,
 )
 

@@ -3,6 +3,7 @@ package com.localaudio.player.playback
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.localaudio.player.data.library.LibraryRepository
 import com.localaudio.player.data.library.PlaybackMemoryRepository
 import com.localaudio.player.data.loudness.LOUDNESS_SMOOTH_DURATION_MS
 import com.localaudio.player.data.loudness.LoudnessRepository
@@ -29,6 +30,7 @@ class PlaybackCoordinator(
     private val loudnessRepository: LoudnessRepository,
     private val playbackStore: PlaybackStore,
     private val playbackMemoryRepository: PlaybackMemoryRepository,
+    private val libraryRepository: LibraryRepository,
     private val queueNavigator: QueueNavigator,
     private val sleepTimer: SleepTimer,
     private val mainHandler: Handler,
@@ -41,6 +43,7 @@ class PlaybackCoordinator(
     private var desiredPlaying = false
     private var savedPositionMs = 0L
     private var pendingSeekMs: Long? = null
+    private var contentValidationToken = 0L
     private var autoSkipMarkingAudioKey: String? = null
     private var currentGeneration = 0L
     private var handledTerminalGeneration = -1L
@@ -177,6 +180,7 @@ class PlaybackCoordinator(
     }
 
     fun close() {
+        contentValidationToken++
         mainHandler.removeCallbacks(tick)
         tickScheduled = false
         persistCurrentMemory()
@@ -228,6 +232,7 @@ class PlaybackCoordinator(
 
     private fun cancelAutoSkipPreview() {
         if (autoSkipPreview == null) return
+        contentValidationToken++
         desiredPlaying = false
         pausePlayer()
         autoSkipPreview = null
@@ -242,6 +247,21 @@ class PlaybackCoordinator(
         requestLoudnessAnalysis()
         val currentPlayer = player
         if (currentPlayer == null || !currentPlayer.isPrepared) {
+            loadCurrent()
+            return
+        }
+        validateCurrentItem { changed ->
+            if (changed) {
+                loadCurrentInternal()
+            } else {
+                playPrepared()
+            }
+        }
+    }
+
+    private fun playPrepared() {
+        val currentPlayer = player ?: return
+        if (!currentPlayer.isPrepared) {
             loadCurrent()
             return
         }
@@ -266,6 +286,7 @@ class PlaybackCoordinator(
     }
 
     private fun pause() {
+        contentValidationToken++
         desiredPlaying = false
         pausePlayer()
         persistCurrentMemory()
@@ -351,6 +372,14 @@ class PlaybackCoordinator(
 
     private fun loadCurrent() {
         val item = queue.getOrNull(currentIndex) ?: return
+        if (player == null) return
+        validateCurrentItem {
+            loadCurrentInternal()
+        }
+    }
+
+    private fun loadCurrentInternal() {
+        val item = queue.getOrNull(currentIndex) ?: return
         val currentPlayer = player ?: return
         requestLoudnessAnalysis()
         updateLoudnessGain(animate = false)
@@ -362,6 +391,30 @@ class PlaybackCoordinator(
         val generation = currentPlayer.load(item.uri)
         currentGeneration = generation
         publishState()
+    }
+
+    private fun validateCurrentItem(onValidated: (Boolean) -> Unit) {
+        val item = queue.getOrNull(currentIndex) ?: return
+        val token = ++contentValidationToken
+        libraryRepository.refreshAudioForPlayback(item) { refreshed ->
+            if (token != contentValidationToken || queue.getOrNull(currentIndex)?.key != item.key) {
+                return@refreshAudioForPlayback
+            }
+            val changed = refreshed != item
+            if (changed) {
+                queue = queue.mapIndexed { index, queuedItem ->
+                    if (index == currentIndex && queuedItem.key == item.key) refreshed else queuedItem
+                }
+                savedPositionMs = 0L
+                pendingSeekMs = null
+                autoSkipMarkingAudioKey = null
+                autoSkipPreview = null
+                resetFadeForTrack()
+                resetLoudnessForTrack(refreshed)
+                publishState()
+            }
+            onValidated(changed)
+        }
     }
 
     private fun selectTrack(
@@ -441,6 +494,7 @@ class PlaybackCoordinator(
         val oldIndex = currentIndex
         val nextQueue = queue.filterNot { it.key in keys }
         if (nextQueue.isEmpty()) {
+            contentValidationToken++
             desiredPlaying = false
             player?.release()
             queue = emptyList()

@@ -40,8 +40,7 @@ fun SettingsScreen(
     onSetHomeListBottomAligned: (Boolean) -> Unit,
     onSetShowAlbumCover: (Boolean) -> Unit,
     onSetShowWhenLocked: (Boolean) -> Unit,
-    onSetFadeEnabled: (Boolean) -> Unit,
-    onFadeDurationClick: () -> Unit,
+    onFadeClick: () -> Unit,
     onSetLoudnessEnabled: (Boolean) -> Unit,
     onMemoryPlaybackClick: () -> Unit,
     onOpenEqualizer: () -> Unit,
@@ -102,19 +101,14 @@ fun SettingsScreen(
                         onClick = onSeekStepClick,
                     )
                     SettingsDivider()
-                    SettingSwitchRow(
-                        title = stringResource(R.string.settings_fade),
-                        checked = settings.fadeEnabled,
-                        onCheckedChange = onSetFadeEnabled,
-                    )
                     SettingChoiceRow(
-                        title = stringResource(R.string.settings_fade_duration),
-                        value = stringResource(
-                            R.string.settings_milliseconds,
-                            settings.fadeDurationMs,
-                        ),
-                        enabled = settings.fadeEnabled,
-                        onClick = onFadeDurationClick,
+                        title = stringResource(R.string.settings_fade),
+                        value = if (settings.fadeEnabled) {
+                            stringResource(R.string.settings_fade_enabled)
+                        } else {
+                            stringResource(R.string.settings_fade_disabled)
+                        },
+                        onClick = onFadeClick,
                     )
                     SettingsDivider()
                     SettingSwitchRow(

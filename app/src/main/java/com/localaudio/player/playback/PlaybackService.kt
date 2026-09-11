@@ -58,6 +58,7 @@ class PlaybackService : Service() {
             loudnessRepository = container.loudnessRepository,
             playbackStore = container.playbackStore,
             playbackMemoryRepository = container.playbackMemoryRepository,
+            libraryRepository = container.libraryRepository,
             queueNavigator = QueueNavigator(),
             sleepTimer = SleepTimer(),
             mainHandler = Handler(Looper.getMainLooper()),

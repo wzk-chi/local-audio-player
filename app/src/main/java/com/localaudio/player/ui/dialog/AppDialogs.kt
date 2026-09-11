@@ -779,26 +779,47 @@ internal fun SeekStepDialog(
 }
 
 @Composable
-internal fun FadeDurationDialog(
-    valueMs: Long,
-    onSave: (Long) -> Unit,
+internal fun FadeDialog(
+    settings: AppSettings,
+    onSave: (Boolean, Long) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sliderState = remember(valueMs) { mutableFloatStateOf(valueMs.toFloat()) }
+    var enabled by remember(settings.fadeEnabled) { mutableStateOf(settings.fadeEnabled) }
+    val sliderState = remember(settings.fadeDurationMs) {
+        mutableFloatStateOf(settings.fadeDurationMs.toFloat())
+    }
     val displayedDuration = (sliderState.floatValue.toLong() / FADE_DURATION_STEP_MS)
         .times(FADE_DURATION_STEP_MS)
         .coerceIn(MIN_FADE_DURATION_MS, MAX_FADE_DURATION_MS)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_fade_duration)) },
+        title = { Text(stringResource(R.string.settings_fade)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.settings_milliseconds, displayedDuration))
+                SettingSwitchRow(
+                    title = stringResource(R.string.settings_fade),
+                    checked = enabled,
+                    onCheckedChange = { enabled = it },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_fade_duration),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_milliseconds, displayedDuration),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Slider(
                     value = sliderState.floatValue,
                     onValueChange = { sliderState.floatValue = it },
                     valueRange = MIN_FADE_DURATION_MS.toFloat()..MAX_FADE_DURATION_MS.toFloat(),
                     steps = ((MAX_FADE_DURATION_MS - MIN_FADE_DURATION_MS) / FADE_DURATION_STEP_MS - 1).toInt(),
+                    enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -807,7 +828,7 @@ internal fun FadeDurationDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_cancel)) }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(displayedDuration) }) {
+            TextButton(onClick = { onSave(enabled, displayedDuration) }) {
                 Text(stringResource(R.string.dialog_save))
             }
         },

@@ -79,6 +79,15 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         }
     }
 
+    fun updateItem(item: AudioItem) {
+        database.writableDatabase.update(
+            AudioDatabase.TABLE_AUDIO_ITEMS,
+            item.toContentValues(),
+            "${AudioDatabase.COLUMN_URI} = ?",
+            arrayOf(item.uri.toString()),
+        )
+    }
+
     /** Replaces only one scanned root while keeping other library roots untouched. */
     fun replaceItemsForFolder(folderUri: String, items: List<AudioItem>) {
         val db = database.writableDatabase
@@ -144,9 +153,12 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
             put(AudioDatabase.COLUMN_MEMORY_POSITION_MS, it.positionMs)
             put(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS, it.lastPlayedAtMs)
         }
-        contentHash?.let {
+        if (contentHash.isNullOrBlank()) {
+            putNull(AudioDatabase.COLUMN_CONTENT_HASH_ALGORITHM)
+            putNull(AudioDatabase.COLUMN_CONTENT_HASH)
+        } else {
             put(AudioDatabase.COLUMN_CONTENT_HASH_ALGORITHM, CONTENT_HASH_ALGORITHM)
-            put(AudioDatabase.COLUMN_CONTENT_HASH, it)
+            put(AudioDatabase.COLUMN_CONTENT_HASH, contentHash)
         }
     }
 
