@@ -64,7 +64,7 @@ fun RecycleBinScreen(
         buildRecycleEntries(state)
     }
     var selected by remember(entries) { mutableStateOf(emptySet<String>()) }
-    var folderPath by remember { mutableStateOf(emptyList<String>()) }
+    var folderPath by remember(entries) { mutableStateOf(emptyList<String>()) }
     var showCleanConfirmation by remember { mutableStateOf(false) }
     val openedFolder = remember(entries, folderPath) {
         findFolder(entries, folderPath)

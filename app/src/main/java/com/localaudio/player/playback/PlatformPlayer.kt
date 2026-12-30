@@ -15,6 +15,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.localaudio.player.data.loudness.MAX_LOUDNESS_GAIN_DB
+import com.localaudio.player.data.loudness.MIN_LOUDNESS_GAIN_DB
 import com.localaudio.player.data.settings.EQUALIZER_BAND_COUNT
 import com.localaudio.player.data.settings.EQUALIZER_FREQUENCIES_HZ
 import com.localaudio.player.data.settings.EqualizerSettings
@@ -67,7 +69,7 @@ class PlatformPlayer(
         get() = fadeVolumeShaper != null
 
     fun load(uri: Uri): Long {
-        release()
+        if (mediaPlayer != null) release()
         val generation = ++currentGeneration
         val player = MediaPlayer()
         mediaPlayer = player
@@ -146,18 +148,17 @@ class PlatformPlayer(
     ) {
         if (!isPrepared) return
         val normalizedVolume = volume.coerceIn(0f, 1f)
-        val normalizedGain = gainDb.coerceIn(MIN_GAIN_DB, MAX_GAIN_DB)
+        val normalizedGain = gainDb.coerceIn(MIN_LOUDNESS_GAIN_DB, MAX_LOUDNESS_GAIN_DB)
         val enhancerGainDb = normalizedGain.coerceAtLeast(0f)
         if (appliedEqualizerSettings != equalizer) {
             equalizerHeadroomDb = applyEqualizer(equalizer)
             appliedEqualizerSettings = equalizer
         }
         val mediaGainDb = normalizedGain.coerceAtMost(0f) + equalizerHeadroomDb
-        val baseVolume = if (fadeVolumeShaper != null) 1f else normalizedVolume
-        val mediaVolume = (baseVolume * 10f.pow(mediaGainDb / 20f)).coerceIn(0f, 1f)
+        val mediaVolume = (normalizedVolume * 10f.pow(mediaGainDb / 20f)).coerceIn(0f, 1f)
         ensureLoudnessEnhancer()?.let { enhancer ->
             runCatching {
-                enhancer.setTargetGain((enhancerGainDb * 1_000f).roundToInt())
+                enhancer.setTargetGain((enhancerGainDb * MILLIBELS_PER_DB).roundToInt())
                 if (!enhancer.enabled) enhancer.enabled = true
             }.onFailure {
                 loudnessEnhancerUnavailable = true
@@ -332,7 +333,7 @@ class PlatformPlayer(
             val nearestPresetBand = EQUALIZER_FREQUENCIES_HZ.indices.minByOrNull { presetIndex ->
                 kotlin.math.abs(centerFrequencyHz - EQUALIZER_FREQUENCIES_HZ[presetIndex])
             } ?: 0
-            val level = (settings.gainsDb.getOrElse(nearestPresetBand) { 0 } * 100)
+            val level = (settings.gainsDb.getOrElse(nearestPresetBand) { 0 } * MILLIBELS_PER_DB)
                 .coerceIn(minimumLevel, maximumLevel)
                 .toShort()
             effect.setBandLevel(bandIndex.toShort(), level)
@@ -369,7 +370,6 @@ class PlatformPlayer(
     }
 
     private companion object {
-        const val MIN_GAIN_DB = -2f
-        const val MAX_GAIN_DB = 2f
+        const val MILLIBELS_PER_DB = 100
     }
 }

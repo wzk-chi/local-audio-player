@@ -3,19 +3,40 @@ package com.localaudio.player.data.library
 import android.content.ContentValues
 import com.localaudio.player.data.database.AudioDatabase
 import com.localaudio.player.data.hash.CONTENT_HASH_ALGORITHM
+import com.localaudio.player.data.model.AudioItem
+import com.localaudio.player.data.settings.MEMORY_POSITION_THRESHOLD_MS
+import com.localaudio.player.data.settings.MEMORY_RESUME_OVERLAP_MS
 import com.localaudio.player.data.settings.MILLIS_PER_DAY
 
 data class PlaybackMemory(
     val positionMs: Long,
     val lastPlayedAtMs: Long,
     val contentHash: String?,
-)
+) {
+    fun matches(item: AudioItem): Boolean =
+        contentHash == null || item.contentHash == null || contentHash == item.contentHash
+}
 
 /** Synchronously persists per-audio resume positions in the audio library table. */
 class PlaybackMemoryRepository(
     private val database: AudioDatabase,
 ) {
-    fun read(audioKey: String): PlaybackMemory? = runCatching {
+    fun resumePosition(item: AudioItem, expirationDays: Long): Long {
+        val key = item.uri.toString()
+        val memory = read(key) ?: return 0L
+        if (!memory.matches(item) || !canResume(memory.positionMs, item.durationMs) ||
+            memory.lastPlayedAtMs <= expirationCutoff(System.currentTimeMillis(), expirationDays)
+        ) {
+            clear(key)
+            return 0L
+        }
+        return (memory.positionMs - MEMORY_RESUME_OVERLAP_MS).coerceAtLeast(0L)
+    }
+
+    private fun canResume(positionMs: Long, durationMs: Long): Boolean =
+        positionMs > MEMORY_POSITION_THRESHOLD_MS && (durationMs <= 0L || positionMs < durationMs)
+
+    private fun read(audioKey: String): PlaybackMemory? = runCatching {
         database.readableDatabase.query(
             AudioDatabase.TABLE_AUDIO_ITEMS,
             arrayOf(
@@ -48,10 +69,14 @@ class PlaybackMemoryRepository(
         }
     }.getOrNull()
 
-    fun save(audioKey: String, positionMs: Long, lastPlayedAtMs: Long) {
+    fun save(audioKey: String, positionMs: Long, durationMs: Long) {
+        if (!canResume(positionMs, durationMs)) {
+            clear(audioKey)
+            return
+        }
         val values = ContentValues().apply {
-            put(AudioDatabase.COLUMN_MEMORY_POSITION_MS, positionMs.coerceAtLeast(0L))
-            put(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS, lastPlayedAtMs)
+            put(AudioDatabase.COLUMN_MEMORY_POSITION_MS, positionMs)
+            put(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS, System.currentTimeMillis())
         }
         database.writableDatabase.update(
             AudioDatabase.TABLE_AUDIO_ITEMS,
@@ -87,26 +112,14 @@ class PlaybackMemoryRepository(
         )
     }
 
-    fun move(oldAudioKey: String, newAudioKey: String) {
-        if (oldAudioKey == newAudioKey) return
-        val memory = read(oldAudioKey) ?: return
-        val values = ContentValues().apply {
-            put(AudioDatabase.COLUMN_MEMORY_POSITION_MS, memory.positionMs)
-            put(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS, memory.lastPlayedAtMs)
-        }
-        val updated = database.writableDatabase.update(
-            AudioDatabase.TABLE_AUDIO_ITEMS,
-            values,
-            "${AudioDatabase.COLUMN_URI} = ?",
-            arrayOf(newAudioKey),
-        )
-        if (updated > 0) clear(oldAudioKey)
+    private fun expirationCutoff(nowMs: Long, expirationDays: Long): Long {
+        if (expirationDays <= 0L || expirationDays > nowMs / MILLIS_PER_DAY) return 0L
+        return nowMs - expirationDays * MILLIS_PER_DAY
     }
 
     fun clearExpired(nowMs: Long, expirationDays: Long): Int {
-        if (expirationDays <= 0L || expirationDays > Long.MAX_VALUE / MILLIS_PER_DAY) return 0
-        val expirationMs = expirationDays * MILLIS_PER_DAY
-        if (nowMs <= expirationMs) return 0
+        val cutoff = expirationCutoff(nowMs, expirationDays)
+        if (cutoff == 0L) return 0
         val values = ContentValues().apply {
             putNull(AudioDatabase.COLUMN_MEMORY_POSITION_MS)
             putNull(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS)
@@ -117,7 +130,7 @@ class PlaybackMemoryRepository(
             "${AudioDatabase.COLUMN_MEMORY_POSITION_MS} IS NOT NULL AND " +
                 "${AudioDatabase.COLUMN_LAST_PLAYED_AT_MS} IS NOT NULL AND " +
                 "${AudioDatabase.COLUMN_LAST_PLAYED_AT_MS} <= ?",
-            arrayOf((nowMs - expirationMs).toString()),
+            arrayOf(cutoff.toString()),
         )
     }
 }

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.provider.DocumentsContract
 import com.localaudio.player.data.model.AudioItem
 import com.localaudio.player.data.model.FolderItem
 import com.localaudio.player.data.model.FolderLocation
@@ -13,7 +12,6 @@ import com.localaudio.player.data.model.RecycleFolder
 import com.localaudio.player.data.model.ScanState
 import com.localaudio.player.data.scan.AudioRefreshResult
 import com.localaudio.player.data.scan.MediaScanner
-import com.localaudio.player.data.scan.ScannedDirectory
 import com.localaudio.player.data.settings.SettingsRepository
 import com.localaudio.player.data.skip.AutoSkipRepository
 import com.localaudio.player.data.skip.DirectorySkipRepository
@@ -37,6 +35,7 @@ class LibraryRepository(
     private val directorySkipRepository: DirectorySkipRepository,
     private val recycleBinRepository: RecycleBinRepository,
 ) {
+    private val documents = LibraryDocuments(context.contentResolver)
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
     private val persistenceExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val fileOperationExecutor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -93,7 +92,7 @@ class LibraryRepository(
         _state.update { it.copy(folders = it.folders + provisionalFolder) }
         persistLibrary()
         persistenceExecutor.execute {
-            val displayName = queryDisplayName(uri) ?: provisionalFolder.displayName
+            val displayName = documents.rootName(uri) ?: provisionalFolder.displayName
             post {
                 val folder = _state.value.folders.firstOrNull { it.uri == provisionalFolder.uri }
                     ?: return@post
@@ -143,12 +142,9 @@ class LibraryRepository(
                 AudioRefreshResult(item = item, fileChanged = false)
             }
             val refreshed = refresh.item
-            if (refresh.fileChanged) {
-                playbackMemoryRepository.clear(item.uri.toString())
-                autoSkipRepository.deleteForAudioUri(item.uri.toString())
-            }
+            if (refresh.fileChanged) playbackMemoryRepository.clear(item.uri.toString())
             if (refreshed != item) {
-                store.updateItem(refreshed)
+                store.updateItem(item.uri, refreshed)
             }
             post {
                 if (refreshed != item) {
@@ -158,7 +154,7 @@ class LibraryRepository(
                     }
                     if (updatedItems != currentItems) {
                         _state.update { it.copy(items = updatedItems) }
-                        persistLibrary()
+                        if (refresh.fileChanged) reconcileAutoSkip()
                     }
                 }
                 onResult(refreshed, refresh.fileChanged)
@@ -189,9 +185,7 @@ class LibraryRepository(
 
         cancelScan(current.folderUri)
         fileOperationExecutor.execute {
-            val deleted = runCatching {
-                DocumentsContract.deleteDocument(context.contentResolver, current.uri)
-            }.getOrDefault(false)
+            val deleted = documents.delete(current.uri)
             post {
                 if (!deleted) {
                     onResult(Result.failure(IllegalStateException("无法删除源文件")))
@@ -212,15 +206,13 @@ class LibraryRepository(
         val currentItems = itemsIn(location)
         cancelScan(location.folderUri)
         fileOperationExecutor.execute {
-            val directoryUri = resolveDirectoryUri(location)
+            val directoryUri = documents.resolveDirectoryUri(location)
             if (directoryUri == null) {
                 post { onResult(Result.failure(IllegalStateException("无法定位文件夹"))) }
                 return@execute
             }
             if (deleteSource) {
-                val deleted = runCatching {
-                    DocumentsContract.deleteDocument(context.contentResolver, directoryUri)
-                }.getOrDefault(false)
+                val deleted = documents.delete(directoryUri)
                 post {
                     if (!deleted) {
                         onResult(Result.failure(IllegalStateException("无法删除源文件夹")))
@@ -267,112 +259,83 @@ class LibraryRepository(
             return
         }
         executor.execute {
-            val actualName = queryDisplayName(item.uri) ?: item.title
-            val extension = actualName.substringAfterLast('.', "")
-                .takeIf { actualName.lastIndexOf('.') > 0 }
-            val displayName = if (extension.isNullOrBlank() || name.endsWith(".$extension", ignoreCase = true)) {
-                name
-            } else {
-                "$name.$extension"
-            }
-            val renamedUri = runCatching {
-                DocumentsContract.renameDocument(context.contentResolver, item.uri, displayName)
-            }.getOrNull()
+            val updated = documents.renameAudio(item, name)
             post {
-                if (renamedUri == null) {
+                if (updated == null) {
                     onResult(Result.failure(IllegalStateException("重命名失败")))
                 } else {
-                    val updated = item.copy(
-                        uri = renamedUri,
-                        title = displayName.substringBeforeLast('.', displayName),
-                    )
                     _state.update { state ->
                         state.copy(items = state.items.map { current ->
                             if (current.key == item.key) updated else current
                         })
                     }
                     autoSkipRepository.updateAudioSnapshot(item.uri.toString(), updated)
-                    persistLibrary()
+                    persistenceExecutor.execute { store.updateItem(item.uri, updated) }
                     onResult(Result.success(updated))
                 }
             }
         }
     }
 
-    fun renameDirectory(
+    fun renameSubdirectory(
         location: FolderLocation,
         requestedName: String,
-        onResult: (Result<Unit>) -> Unit,
+        onResult: (Result<String>) -> Unit,
     ) {
+        // Renaming the tree root can revoke the persisted SAF permission for the entire library.
+        require(location.relativePath.isNotEmpty())
         val name = requestedName.trim()
         if (name.isBlank() || name.contains('/') || name.contains('\\')) {
             post { onResult(Result.failure(IllegalArgumentException("名称不能为空或包含路径分隔符"))) }
             return
         }
         executor.execute {
-            val directoryUri = resolveDirectoryUri(location)
+            val directoryUri = documents.resolveDirectoryUri(location)
             val renamed = directoryUri?.let {
-                runCatching { DocumentsContract.renameDocument(context.contentResolver, it, name) }.getOrNull()
+                documents.rename(it, name)
             }
             post {
                 if (renamed == null) {
                     onResult(Result.failure(IllegalStateException("重命名文件夹失败")))
                 } else {
-                    if (location.relativePath.isEmpty()) {
-                        _state.update { state ->
-                            state.copy(
-                                folders = state.folders.map { folder ->
-                                    if (folder.uri == location.folderUri) folder.copy(displayName = name) else folder
-                                },
-                                items = state.items.map { item ->
-                                    if (item.folderUri == location.folderUri) item.copy(folderName = name) else item
-                                },
-                            )
-                        }
-                        recycleBinRepository.updateRootFolderName(
-                            rootFolderUri = location.folderUri,
-                            title = name,
-                            newFolderUri = renamed.toString(),
+                    val parentPath = location.relativePath.substringBeforeLast('/', "")
+                    val newPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
+                    val oldPath = location.relativePath
+                    _state.update { state ->
+                        state.copy(
+                            items = state.items.map { item ->
+                                if (item.folderUri == location.folderUri && isInPath(item.relativePath, oldPath)) {
+                                    item.copy(relativePath = replacePath(item.relativePath, oldPath, newPath))
+                                } else item
+                            },
                         )
-                        autoSkipRepository.updateRootFolderSnapshot(location.folderUri, name)
-                    } else {
-                        val parentPath = location.relativePath.substringBeforeLast('/', "")
-                        val newPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
-                        val oldPath = location.relativePath
-                        _state.update { state ->
-                            state.copy(
-                                items = state.items.map { item ->
-                                    if (item.folderUri == location.folderUri && isInPath(item.relativePath, oldPath)) {
-                                        item.copy(relativePath = replacePath(item.relativePath, oldPath, newPath))
-                                    } else item
-                                },
-                            )
-                        }
-                        recycleBinRepository.updateFolderPath(
-                            rootFolderUri = location.folderUri,
-                            oldPath = oldPath,
-                            newPath = newPath,
-                            newTitle = name,
-                            oldFolderUri = directoryUri.toString(),
-                            newFolderUri = renamed.toString(),
-                        )
-                        autoSkipRepository.updatePathSnapshot(location.folderUri, oldPath, newPath)
-                        directorySkipRepository.updatePath(location.folderUri, oldPath, newPath)
                     }
+                    recycleBinRepository.updateFolderPath(
+                        rootFolderUri = location.folderUri,
+                        oldPath = oldPath,
+                        newPath = newPath,
+                        newTitle = name,
+                        oldFolderUri = directoryUri.toString(),
+                        newFolderUri = renamed.toString(),
+                    )
+                    autoSkipRepository.updatePathSnapshot(location.folderUri, oldPath, newPath)
+                    directorySkipRepository.updatePath(location.folderUri, oldPath, newPath)
                     persistLibrary()
                     _state.value.folders.firstOrNull { it.uri == location.folderUri }?.let {
                         startScan(it, rebindRenamedPaths = true)
                     }
-                    onResult(Result.success(Unit))
+                    onResult(Result.success(newPath))
                 }
             }
         }
     }
 
     fun restoreRecycle(keys: Set<String>, onResult: (Result<Unit>) -> Unit) {
-        val before = recycleBinRepository.state.value
-        val (items, folders) = recycleBinRepository.entriesFor(keys)
-        recycleBinRepository.restore(keys)
+        val (items, folders) = recycleBinRepository.restore(keys)
+        if (items.isEmpty() && folders.isEmpty()) {
+            post { onResult(Result.failure(IllegalArgumentException("没有可还原的项目"))) }
+            return
+        }
         val rootsToScan = (items.map { it.folderUri } + folders.map { it.rootFolderUri }).toSet()
         val currentFolders = _state.value.folders.toMutableList()
         folders.filter { it.relativePath.isEmpty() }.forEach { folder ->
@@ -392,11 +355,7 @@ class LibraryRepository(
         rootsToScan.forEach { root ->
             _state.value.folders.firstOrNull { it.uri == root }?.let(::startScan)
         }
-        if (before == recycleBinRepository.state.value) {
-            post { onResult(Result.failure(IllegalArgumentException("没有可还原的项目"))) }
-        } else {
-            post { onResult(Result.success(Unit)) }
-        }
+        post { onResult(Result.success(Unit)) }
     }
 
     fun cleanRecycle(keys: Set<String>, onResult: (Result<Unit>) -> Unit) {
@@ -409,33 +368,25 @@ class LibraryRepository(
             .distinct()
             .forEach(::cancelScan)
         fileOperationExecutor.execute {
-            var success = true
-            val foldersToDelete = folders.sortedByDescending { folder ->
-                folder.relativePath.count { it == '/' }
+            val deletedFolders = mutableListOf<RecycleFolder>()
+            fun deletedWithParent(root: String, path: String) = deletedFolders.any {
+                it.rootFolderUri == root && isInPath(path, it.relativePath)
             }
-            foldersToDelete.forEach { folder ->
-                val deleted = runCatching {
-                    DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(folder.uri))
-                }.getOrDefault(false)
-                if (!deleted) success = false
+            folders.sortedBy { it.relativePath.length }.forEach { folder ->
+                if (deletedWithParent(folder.rootFolderUri, folder.relativePath) ||
+                    documents.delete(Uri.parse(folder.uri))
+                ) {
+                    deletedFolders += folder
+                }
             }
-            if (success) {
-                val deletedFolderUris = folders.mapTo(HashSet()) {
-                    Uri.parse(it.uri).normalizeScheme().toString()
-                }
-                items.filter { item ->
-                    item.deletedByFolderUri == null ||
-                        Uri.parse(item.deletedByFolderUri).normalizeScheme().toString() !in deletedFolderUris
-                }.forEach { item ->
-                    val deleted = runCatching {
-                        DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(item.uri))
-                    }.getOrDefault(false)
-                    if (!deleted) success = false
-                }
+            val selectedFolders = folders.mapTo(HashSet()) { it.uri }
+            val deletedItems = items.filter { item ->
+                deletedWithParent(item.folderUri, item.relativePath) ||
+                    (item.deletedByFolderUri !in selectedFolders && documents.delete(Uri.parse(item.uri)))
             }
             post {
-                if (success) {
-                    recycleBinRepository.remove(keys)
+                recycleBinRepository.remove(deletedItems, deletedFolders)
+                if (deletedItems.size == items.size && deletedFolders.size == folders.size) {
                     onResult(Result.success(Unit))
                 } else {
                     onResult(Result.failure(IllegalStateException("部分源文件无法清理")))
@@ -490,16 +441,14 @@ class LibraryRepository(
                     result,
                     rebindRenamedPaths = rebindRenamedPaths,
                 )
-                val items = (_state.value.items.filterNot { it.folderUri == folder.uri } + visibleResult)
-                    .distinctBy { it.key }
-                reconcileAutoSkip(items)
                 postCurrent(folder.uri, scanToken) {
                     _state.update {
                         it.copy(
-                            items = items,
+                            items = it.items.filterNot { item -> item.folderUri == folder.uri } + visibleResult,
                             scanStates = it.scanStates + (folder.uri to ScanState.Done(visibleResult.size)),
                         )
                     }
+                    reconcileAutoSkip()
                     jobs.remove(folder.uri)
                     persistItemsForFolder(folder.uri, visibleResult)
                 }
@@ -548,7 +497,8 @@ class LibraryRepository(
         reconcileAutoSkip()
     }
 
-    private fun reconcileAutoSkip(items: List<AudioItem> = _state.value.items) {
+    private fun reconcileAutoSkip() {
+        val items = _state.value.items
         autoSkipRepository.reconcile(
             validContentHashes = items.mapNotNull { it.contentHash }.toSet(),
             unresolvedAudioUris = items.filter { it.contentHash == null }
@@ -618,56 +568,6 @@ class LibraryRepository(
         persistenceSequence = if (sequence == Long.MAX_VALUE) 0L else sequence + 1L
         return sequence
     }
-
-    private fun queryDisplayName(uri: Uri): String? = runCatching {
-        val documentUri = if (DocumentsContract.isTreeUri(uri)) {
-            val id = DocumentsContract.getTreeDocumentId(uri)
-            DocumentsContract.buildDocumentUriUsingTree(uri, id)
-        } else uri
-        context.contentResolver.query(
-            documentUri,
-            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-            null,
-            null,
-            null,
-        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    }.getOrNull()
-
-    private fun resolveDirectoryUri(location: FolderLocation): Uri? = runCatching {
-        val root = Uri.parse(location.folderUri)
-        var documentId = DocumentsContract.getTreeDocumentId(root)
-        if (location.relativePath.isNotEmpty()) {
-            location.relativePath.split('/').forEach { segment ->
-                val children = DocumentsContract.buildChildDocumentsUriUsingTree(root, documentId)
-                documentId = context.contentResolver.query(
-                    children,
-                    arrayOf(
-                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                        DocumentsContract.Document.COLUMN_MIME_TYPE,
-                    ),
-                    null,
-                    null,
-                    null,
-                )?.use { cursor ->
-                    val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-                    val nameColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    val mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
-                    var found: String? = null
-                    while (cursor.moveToNext()) {
-                        if (cursor.getString(nameColumn) == segment &&
-                            cursor.getString(mimeColumn) == DocumentsContract.Document.MIME_TYPE_DIR
-                        ) {
-                            found = cursor.getString(idColumn)
-                            break
-                        }
-                    }
-                    found
-                } ?: return@runCatching null
-            }
-        }
-        DocumentsContract.buildDocumentUriUsingTree(root, documentId)
-    }.getOrNull()
 
     private fun clearFolderResources(uriString: String) {
         runCatching {

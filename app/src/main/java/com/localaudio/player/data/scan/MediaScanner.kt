@@ -159,13 +159,10 @@ class MediaScanner(private val context: Context) {
         } else {
             readDuration(item.uri)
         }
-        val metadataWasKnown = item.sizeBytes >= 0L && item.lastModifiedMs >= 0L
-        val fileChanged = if (metadataWasKnown) {
-            true
+        val fileChanged = if (item.contentHash != null && contentHash != null) {
+            item.contentHash != contentHash
         } else {
-            item.contentHash != null &&
-                contentHash != null &&
-                item.contentHash != contentHash
+            item.sizeBytes >= 0L && item.lastModifiedMs >= 0L
         }
         return AudioRefreshResult(
             item = current.copy(

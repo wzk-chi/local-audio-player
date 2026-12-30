@@ -60,6 +60,7 @@ import com.localaudio.player.ui.components.PlayerTransportSegment
 import com.localaudio.player.ui.util.formatTime
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.ceil
 
 @Composable
 fun PlayerScreen(
@@ -461,7 +462,7 @@ private fun AutoScrollableTrackTitle(
 private fun timerLabel(state: PlaybackState): String = when {
     state.timerWaitingForEnd -> stringResource(R.string.player_timer_waiting)
     state.timerActive -> {
-        val minutes = (state.timerRemainingMs / 60_000L).coerceAtLeast(0L)
+        val minutes = ceil(state.timerRemainingMs / 60_000.0).toLong()
         if (minutes > 999L) "999+" else stringResource(R.string.player_timer_minutes, minutes)
     }
     else -> stringResource(R.string.player_timer)

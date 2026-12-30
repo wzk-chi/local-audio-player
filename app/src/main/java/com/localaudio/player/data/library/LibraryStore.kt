@@ -64,7 +64,7 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         val db = database.writableDatabase
         db.beginTransaction()
         try {
-            val memories = readPlaybackMemories(db)
+            val memories = readPlaybackMemories(db, items)
             db.delete(AudioDatabase.TABLE_AUDIO_ITEMS, null, null)
             items.distinctBy { it.key }.forEach { item ->
                 db.insertOrThrow(
@@ -79,12 +79,13 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         }
     }
 
-    fun updateItem(item: AudioItem) {
+    /** Update the original row in place so a rename keeps this file's own playback memory. */
+    fun updateItem(previousUri: Uri, item: AudioItem) {
         database.writableDatabase.update(
             AudioDatabase.TABLE_AUDIO_ITEMS,
             item.toContentValues(),
             "${AudioDatabase.COLUMN_URI} = ?",
-            arrayOf(item.uri.toString()),
+            arrayOf(previousUri.toString()),
         )
     }
 
@@ -95,6 +96,7 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         try {
             val memories = readPlaybackMemories(
                 db = db,
+                items = items,
                 selection = "${AudioDatabase.COLUMN_FOLDER_URI} = ?",
                 selectionArgs = arrayOf(folderUri),
             )
@@ -139,7 +141,7 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
         )
     }
 
-    private fun AudioItem.toContentValues(memory: StoredPlaybackMemory? = null): ContentValues = ContentValues().apply {
+    private fun AudioItem.toContentValues(memory: PlaybackMemory? = null): ContentValues = ContentValues().apply {
         put(AudioDatabase.COLUMN_URI, uri.toString())
         put(AudioDatabase.COLUMN_TITLE, title)
         put(AudioDatabase.COLUMN_ARTIST, artist)
@@ -164,12 +166,19 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
 
     private fun readPlaybackMemories(
         db: android.database.sqlite.SQLiteDatabase,
+        items: List<AudioItem>,
         selection: String? = null,
         selectionArgs: Array<String>? = null,
     ): StoredPlaybackMemories {
-        val byUri = HashMap<String, StoredPlaybackMemory>()
-        val byHash = HashMap<String, StoredPlaybackMemory>()
-        val duplicateHashes = HashSet<String>()
+        val byUri = HashMap<String, PlaybackMemory>()
+        val byHash = HashMap<String, PlaybackMemory>()
+        // Content can identify a rename only when both the old and the new library have one copy.
+        val seenHashes = HashSet<String>()
+        val ambiguous = HashSet<String>()
+        items.forEach { item ->
+            item.contentHash?.let { if (!seenHashes.add(it)) ambiguous += it }
+        }
+        seenHashes.clear()
         db.query(
             AudioDatabase.TABLE_AUDIO_ITEMS,
             arrayOf(
@@ -193,48 +202,35 @@ class LibraryStore(context: Context, private val database: AudioDatabase) {
             val positionIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_MEMORY_POSITION_MS)
             val playedAtIndex = cursor.getColumnIndexOrThrow(AudioDatabase.COLUMN_LAST_PLAYED_AT_MS)
             while (cursor.moveToNext()) {
+                val hash = cursor.getString(hashIndex).takeIf {
+                    !it.isNullOrBlank() && cursor.getString(hashAlgorithmIndex) == CONTENT_HASH_ALGORITHM
+                }
+                if (hash != null && !seenHashes.add(hash)) ambiguous += hash
                 if (cursor.isNull(positionIndex) || cursor.isNull(playedAtIndex)) continue
-                val memory = StoredPlaybackMemory(
+                val memory = PlaybackMemory(
                     positionMs = cursor.getLong(positionIndex).coerceAtLeast(0L),
                     lastPlayedAtMs = cursor.getLong(playedAtIndex),
-                    contentHash = cursor.getString(hashIndex).takeIf {
-                        !it.isNullOrBlank() &&
-                            cursor.getString(hashAlgorithmIndex) == CONTENT_HASH_ALGORITHM
-                    },
+                    contentHash = hash,
                 )
                 byUri[cursor.getString(uriIndex)] = memory
-                memory.contentHash?.let { hash ->
-                    if (duplicateHashes.add(hash)) {
-                        byHash[hash] = memory
-                    } else {
-                        byHash.remove(hash)
-                    }
-                }
+                if (hash != null) byHash[hash] = memory
             }
         }
+        byHash.keys.removeAll(ambiguous)
         return StoredPlaybackMemories(byUri = byUri, uniqueByHash = byHash)
     }
 
-    private data class StoredPlaybackMemory(
-        val positionMs: Long,
-        val lastPlayedAtMs: Long,
-        val contentHash: String?,
-    )
-
     private data class StoredPlaybackMemories(
-        val byUri: Map<String, StoredPlaybackMemory>,
-        val uniqueByHash: Map<String, StoredPlaybackMemory>,
+        val byUri: Map<String, PlaybackMemory>,
+        val uniqueByHash: Map<String, PlaybackMemory>,
     ) {
-        fun forItem(item: AudioItem): StoredPlaybackMemory? {
+        fun forItem(item: AudioItem): PlaybackMemory? {
             val direct = byUri[item.uri.toString()]
             if (direct != null) return direct.takeIf { it.matches(item) }
             return item.contentHash
                 ?.let(uniqueByHash::get)
                 ?.takeIf { it.matches(item) }
         }
-
-        private fun StoredPlaybackMemory.matches(item: AudioItem): Boolean =
-            contentHash == null || item.contentHash == null || contentHash == item.contentHash
     }
 
     private companion object {

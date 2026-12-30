@@ -31,14 +31,19 @@ class SleepTimer(
 
     fun stop(): SleepTimerState = SleepTimerState()
 
+    private fun expired(state: SleepTimerState): Boolean =
+        state.expireAt > 0L && state.expireAt <= now()
+
+    // Completion may arrive between the deadline and the next progress tick.
+    fun shouldStopAtTrackEnd(state: SleepTimerState): Boolean =
+        state.waitingForTrackEnd || expired(state)
+
     fun check(
         state: SleepTimerState,
         isPlaying: Boolean,
         waitForCurrentEnd: Boolean,
     ): TimerDecision {
-        if (state.waitingForTrackEnd || state.expireAt <= 0L || state.expireAt > now()) {
-            return TimerDecision.None
-        }
+        if (!expired(state)) return TimerDecision.None
         if (!isPlaying || !waitForCurrentEnd) return TimerDecision.StopNow
         return TimerDecision.WaitForTrackEnd
     }

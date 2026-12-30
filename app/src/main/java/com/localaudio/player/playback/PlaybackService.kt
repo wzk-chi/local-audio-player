@@ -75,9 +75,6 @@ class PlaybackService : Service() {
             container.settingsRepository.state.collectLatest { coordinator.refresh() }
         }
         serviceScope.launch {
-            container.loudnessRepository.state.collectLatest { coordinator.refresh() }
-        }
-        serviceScope.launch {
             container.loudnessRepository.revision.collectLatest { coordinator.refresh() }
         }
         createNotificationChannel()

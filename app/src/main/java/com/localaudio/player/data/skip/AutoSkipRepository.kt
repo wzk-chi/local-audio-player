@@ -76,15 +76,6 @@ class AutoSkipRepository(
     }
 
     @Synchronized
-    fun deleteForAudioUri(audioUri: String) {
-        if (!awaitLoaded()) return
-        val normalizedUri = normalizeUri(audioUri)
-        updateSegments { segments ->
-            segments.filterNot { normalizeUri(it.audioUri) == normalizedUri }
-        }
-    }
-
-    @Synchronized
     fun update(id: String, startMs: Long, endMs: Long): AutoSkipSegment? {
         if (!awaitLoaded()) return null
         val start = startMs.coerceAtLeast(0L)
@@ -124,7 +115,7 @@ class AutoSkipRepository(
             .groupBy { it.contentHash }
         updateSegments { segments ->
             segments.map { segment ->
-                val item = byUri[normalizeUri(segment.audioUri)]
+                val item = byUri[normalizeUri(segment.audioUri)]?.takeIf { it.contentHash == segment.contentHash }
                     ?: byHash[segment.contentHash]?.singleOrNull()
                 item?.let { segment.withAudioSnapshot(it) } ?: segment
             }
@@ -143,18 +134,6 @@ class AutoSkipRepository(
                 } else {
                     segment
                 }
-            }
-        }
-    }
-
-    @Synchronized
-    fun updateRootFolderSnapshot(folderUri: String, folderName: String) {
-        if (!awaitLoaded()) return
-        updateSegments { segments ->
-            segments.map { segment ->
-                if (segment.folderUri == folderUri) {
-                    segment.copy(folderNameSnapshot = folderName)
-                } else segment
             }
         }
     }

@@ -173,19 +173,8 @@ class AppViewModel(
                     .map { it.queue }
                     .distinctUntilChanged(),
             ) { libraryItems, queue ->
-                val libraryItemsByKey = libraryItems.associateBy { it.key }
-                queue.mapNotNull { queuedItem ->
-                    val libraryItem = libraryItemsByKey[queuedItem.key]
-                    if (libraryItem?.contentHash != null &&
-                        libraryItem.contentHash != queuedItem.contentHash
-                    ) {
-                        queuedItem.key to libraryItem
-                    } else {
-                        null
-                    }
-                }
-            }.map { it.toMap() }
-                .collect { replacements ->
+                queueReplacements(libraryItems, queue)
+            }.collect { replacements ->
                 if (replacements.isNotEmpty()) {
                     playbackConnection.dispatch(PlaybackCommand.ReplaceItems(replacements))
                 }
@@ -339,12 +328,10 @@ class AppViewModel(
                     playbackConnection.dispatch(PlaybackCommand.ReplaceItem(target.item.key, updated))
                 }.onFailure { error -> showMessage(error.message ?: "重命名失败") }
             }
-            is HomeActionTarget.Directory -> libraryRepository.renameDirectory(target.location, name) { result ->
-                result.onSuccess {
-                    updateHomeLocationAfterDirectoryRename(target.location, name)
-                    updatePlaybackAfterDirectoryRename(target.location, name)
-                }
-                    .onFailure { error -> showMessage(error.message ?: "重命名文件夹失败") }
+            is HomeActionTarget.Directory -> libraryRepository.renameSubdirectory(target.location, name) { result ->
+                result.onSuccess { newPath ->
+                    updateHomeLocationAfterDirectoryRename(target.location, newPath)
+                }.onFailure { error -> showMessage(error.message ?: "重命名文件夹失败") }
             }
         }
     }
@@ -374,42 +361,11 @@ class AppViewModel(
         }
     }
 
-    private fun updateHomeLocationAfterDirectoryRename(location: FolderLocation, newName: String) {
+    private fun updateHomeLocationAfterDirectoryRename(location: FolderLocation, newPath: String) {
         val current = navigation.value.homeLocation ?: return
-        if (current.folderUri != location.folderUri) return
-        if (location.relativePath.isEmpty()) {
-            navigation.update {
-                it.copy(homeLocation = current.copy(rootName = newName, name = if (current.relativePath.isEmpty()) newName else current.name))
-            }
-        } else if (isInPath(current.relativePath, location.relativePath)) {
-            val parent = location.relativePath.substringBeforeLast('/', "")
-            val newPath = if (parent.isEmpty()) newName else "$parent/$newName"
-            val updatedPath = replacePath(current.relativePath, location.relativePath, newPath)
-            navigation.update {
-                it.copy(homeLocation = current.copy(relativePath = updatedPath, name = updatedPath.substringAfterLast('/')))
-            }
-        }
-    }
-
-    private fun updatePlaybackAfterDirectoryRename(location: FolderLocation, newName: String) {
-        val replacements = playbackConnection.state.value.queue
-            .filter { item ->
-                item.folderUri == location.folderUri &&
-                    (location.relativePath.isEmpty() || isInPath(item.relativePath, location.relativePath))
-            }
-            .associate { item ->
-                val updated = if (location.relativePath.isEmpty()) {
-                    item.copy(folderName = newName)
-                } else {
-                    val parent = location.relativePath.substringBeforeLast('/', "")
-                    val newPath = if (parent.isEmpty()) newName else "$parent/$newName"
-                    item.copy(relativePath = replacePath(item.relativePath, location.relativePath, newPath))
-                }
-                item.key to updated
-            }
-        if (replacements.isNotEmpty()) {
-            playbackConnection.dispatch(PlaybackCommand.ReplaceItems(replacements))
-        }
+        if (current.folderUri != location.folderUri || !isInPath(current.relativePath, location.relativePath)) return
+        val updatedPath = replacePath(current.relativePath, location.relativePath, newPath)
+        updateHomeLocation(current.copy(relativePath = updatedPath, name = updatedPath.substringAfterLast('/')))
     }
 
     private fun playAutoSkipAudio(segmentId: String) {
@@ -613,6 +569,8 @@ class AppViewModel(
         if (navigation.value.homeLocation?.folderUri == uri) {
             updateHomeLocation(null)
         }
+        val keys = playbackState.value.queue.filter { it.folderUri == uri }.mapTo(HashSet()) { it.key }
+        if (keys.isNotEmpty()) playbackConnection.dispatch(PlaybackCommand.RemoveItems(keys))
         libraryRepository.removeFolder(uri)
     }
 

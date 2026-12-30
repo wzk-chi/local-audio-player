@@ -207,16 +207,18 @@ private fun HomeRowWithActions(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
         ) {
-            DropdownMenuItem(
-                text = { Text("重命名") },
-                onClick = {
-                    menuExpanded = false
-                    onRename(row)
-                },
-                leadingIcon = {
-                    Icon(Icons.Filled.Edit, contentDescription = null)
-                },
-            )
+            if (row !is HomeRow.Directory || row.location.relativePath.isNotEmpty()) {
+                DropdownMenuItem(
+                    text = { Text("重命名") },
+                    onClick = {
+                        menuExpanded = false
+                        onRename(row)
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Filled.Edit, contentDescription = null)
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text("删除", color = MaterialTheme.colorScheme.error) },
                 onClick = {

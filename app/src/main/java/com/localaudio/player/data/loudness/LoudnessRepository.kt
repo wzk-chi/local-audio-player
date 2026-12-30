@@ -22,7 +22,6 @@ class LoudnessRepository(
     }
     private val pendingHashes = ConcurrentHashMap.newKeySet<String>()
     private val failedSources = ConcurrentHashMap.newKeySet<AnalysisKey>()
-    private val _state = MutableStateFlow<List<AudioLoudness>>(emptyList())
     private val _revision = MutableStateFlow(0L)
     private val resultsByHash = HashMap<String, AudioLoudness>()
     private var latestRequest: AudioItem? = null
@@ -34,14 +33,12 @@ class LoudnessRepository(
             val saved = runCatching { store.readAll() }.getOrDefault(emptyList())
             synchronized(this) {
                 saved.forEach { result -> resultsByHash[result.contentHash] = result }
-                _state.value = resultsByHash.values.sortedByDescending { it.analyzedAtMs }
                 _revision.value = nextRevision(_revision.value)
             }
         }
     }
 
-    val state: StateFlow<List<AudioLoudness>> = _state.asStateFlow()
-    /** Changes when an analysis finishes, including a failed analysis. */
+    /** Changes when cached results load or an analysis finishes, including a failed analysis. */
     val revision: StateFlow<Long> = _revision.asStateFlow()
 
     @Synchronized
@@ -102,7 +99,6 @@ class LoudnessRepository(
                 store.upsert(result)
                 synchronized(this) {
                     resultsByHash[contentHash] = result
-                    _state.value = resultsByHash.values.sortedByDescending { it.analyzedAtMs }
                 }
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()

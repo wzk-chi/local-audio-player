@@ -229,11 +229,21 @@ class RecycleBinRepository(private val store: RecycleBinStore) {
     }
 
     @Synchronized
-    fun restore(keys: Set<String>): RecycleBinState {
-        if (!awaitLoaded()) return _state.value
-        val next = withoutEntries(keys)
-        updateState(next)
-        return next
+    fun restore(keys: Set<String>): Pair<List<RecycleItem>, List<RecycleFolder>> {
+        val (items, folders) = entriesFor(keys)
+        // A restored child must be scannable and must never be deleted by cleaning its former parent.
+        val restoredPaths = HashSet<Pair<String, String>>()
+        fun includeParents(root: String, path: String) {
+            var current = path
+            while (restoredPaths.add(root to current) && current.isNotEmpty()) {
+                current = current.substringBeforeLast('/', "")
+            }
+        }
+        items.forEach { includeParents(it.folderUri, it.relativePath) }
+        folders.forEach { includeParents(it.rootFolderUri, it.relativePath) }
+        val unblocked = _state.value.folders.filter { (it.rootFolderUri to it.relativePath) in restoredPaths }
+        remove(items, unblocked)
+        return items to unblocked
     }
 
     @Synchronized
@@ -274,43 +284,23 @@ class RecycleBinRepository(private val store: RecycleBinStore) {
     }
 
     @Synchronized
-    fun updateRootFolderName(rootFolderUri: String, title: String, newFolderUri: String? = null) {
-        if (!awaitLoaded()) return
+    fun remove(items: List<RecycleItem>, folders: List<RecycleFolder>) {
+        if (items.isEmpty() && folders.isEmpty()) return
         val current = _state.value
-        val currentRootFolderUri = current.folders.firstOrNull {
-            it.rootFolderUri == rootFolderUri && it.relativePath.isEmpty()
-        }?.uri
+        val itemKeys = items.mapTo(HashSet()) { it.key }
+        val folderKeys = folders.mapTo(HashSet()) { it.key }
         updateState(
             current.copy(
-                items = current.items.map { item ->
-                    val deletedByFolderUri = if (
-                        newFolderUri != null &&
-                        item.deletedByFolderUri != null &&
-                        sameDocument(item.deletedByFolderUri, currentRootFolderUri ?: "")
-                    ) {
-                        newFolderUri
-                    } else {
-                        item.deletedByFolderUri
-                    }
-                    if (item.folderUri == rootFolderUri) {
-                        item.copy(folderName = title, deletedByFolderUri = deletedByFolderUri)
-                    } else {
-                        item.copy(deletedByFolderUri = deletedByFolderUri)
+                items = current.items.mapNotNull { item ->
+                    when {
+                        item.key in itemKeys -> null
+                        item.deletedByFolderUri in folderKeys -> item.copy(deletedByFolderUri = null)
+                        else -> item
                     }
                 },
-                folders = current.folders.map {
-                    if (it.rootFolderUri == rootFolderUri && it.relativePath.isEmpty()) {
-                        it.copy(title = title, uri = newFolderUri ?: it.uri)
-                    } else it
-                },
+                folders = current.folders.filterNot { it.key in folderKeys },
             ),
         )
-    }
-
-    @Synchronized
-    fun remove(keys: Set<String>) {
-        if (!awaitLoaded()) return
-        updateState(withoutEntries(keys))
     }
 
     private fun updateState(next: RecycleBinState) {
@@ -318,18 +308,6 @@ class RecycleBinRepository(private val store: RecycleBinStore) {
         _state.value = next
         rebuildIndexes(next)
         persist(next)
-    }
-
-    private fun withoutEntries(keys: Set<String>): RecycleBinState {
-        val current = _state.value
-        val (items, folders) = entriesFor(keys)
-        if (items.isEmpty() && folders.isEmpty()) return current
-        val itemKeys = items.mapTo(HashSet()) { it.key }
-        val folderKeys = folders.mapTo(HashSet()) { it.key }
-        return current.copy(
-            items = current.items.filterNot { it.key in itemKeys },
-            folders = current.folders.filterNot { it.key in folderKeys },
-        )
     }
 
     private fun persist(state: RecycleBinState) {
